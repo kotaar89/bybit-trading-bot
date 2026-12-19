@@ -115,10 +115,10 @@ def setup_logging(
     _configure(trade_log, trade_path)
 
 
-def sync_exchange_time(testnet: bool, demo: bool):
+def sync_exchange_time(testnet: bool, demo: bool) -> bool:
     """
     Синхронизирует локальное время с сервером Bybit.
-    Предотвращает ошибку Bybit ErrCode 10002 (time drift / recv_window).
+    Предотвращает ошибку Bybit ErrCode 10002 / 400 (time drift / recv_window).
     """
     try:
         unauth = HTTP(testnet=testnet, demo=demo)
@@ -127,8 +127,10 @@ def sync_exchange_time(testnet: bool, demo: bool):
         offset = server_t - local_t
         _helpers.generate_timestamp = lambda: int(time.time() * 1000) + offset
         log.info(f"Синхронизация времени с Bybit: смещение {offset:+d} мс")
+        return True
     except Exception as e:
         log.warning(f"Синхронизация времени не удалась: {e}")
+        return False
 
 
 class RateLimitController:
@@ -313,6 +315,8 @@ class BybitMultiFuturesBot:
         self.lock = threading.RLock()
         self._bot_start_ts = time.time()
         self.last_time_sync = time.time()
+        self._last_auto_time_sync = 0.0
+        self._consecutive_400_errors = 0
         self.state_file = config.STATE_FILE
 
         self.instruments = {}
@@ -675,8 +679,22 @@ class BybitMultiFuturesBot:
                     if hasattr(self, "breakeven_applied"):
                         self.breakeven_applied[s] = False
 
+    def _maybe_resync_time(self, reason: str = "", cooldown_sec: float = 60.0) -> bool:
+        """Безопасно запускает внеплановую синхронизацию часов с Bybit не чаще раза в cooldown_sec."""
+        now = time.time()
+        last_auto = float(getattr(self, "_last_auto_time_sync", 0.0) or 0.0)
+        if (now - last_auto) < cooldown_sec:
+            return False
+        self._last_auto_time_sync = now
+        if reason:
+            log.warning(f"Авто-ресинхронизация времени с Bybit ({reason})...")
+        ok = sync_exchange_time(config.TESTNET, config.DEMO)
+        if ok:
+            self.last_time_sync = time.time()
+        return bool(ok)
+
     def _api_call(self, fn, *args, max_attempts: int = 3, **kwargs):
-        """Обертка для критических REST-вызовов Bybit с упреждающим Rate Limit и backoff (10006)."""
+        """Обертка для критических REST-вызовов Bybit с Rate Limit, backoff (10006) и авто-ресинхронизацией часов (10002/400)."""
         rl = getattr(self, "rate_limiter", None)
         last_exc = None
         for attempt in range(max_attempts):
@@ -684,10 +702,15 @@ class BybitMultiFuturesBot:
                 rl.wait_if_needed()
             try:
                 resp = fn(*args, **kwargs)
-                if isinstance(resp, dict) and resp.get("retCode") == 10006:
-                    if attempt < max_attempts - 1:
+                if isinstance(resp, dict):
+                    rc = resp.get("retCode")
+                    if rc == 10006 and attempt < max_attempts - 1:
                         time.sleep(0.5 * (2 ** attempt))
                         continue
+                    if rc == 10002 and attempt < max_attempts - 1:
+                        if self._maybe_resync_time("retCode 10002"):
+                            continue
+                self._consecutive_400_errors = 0
                 return resp
             except Exception as e:
                 last_exc = e
@@ -695,6 +718,16 @@ class BybitMultiFuturesBot:
                 if ("10006" in msg or "rate limit" in msg or "too many visits" in msg) and attempt < max_attempts - 1:
                     time.sleep(0.5 * (2 ** attempt))
                     continue
+                if "10002" in msg or "recv_window" in msg or "timestamp" in msg:
+                    if self._maybe_resync_time("ошибка timestamp/10002") and attempt < max_attempts - 1:
+                        continue
+                elif "errcode: 400" in msg or "(400)" in msg or "bad request" in msg:
+                    cnt_400 = int(getattr(self, "_consecutive_400_errors", 0) or 0) + 1
+                    self._consecutive_400_errors = cnt_400
+                    if cnt_400 >= 2:
+                        self._consecutive_400_errors = 0
+                        if self._maybe_resync_time("повторный ErrCode 400") and attempt < max_attempts - 1:
+                            continue
                 raise
         if last_exc:
             raise last_exc
@@ -1178,14 +1211,34 @@ class BybitMultiFuturesBot:
         except Exception as e:
             log.debug(f"Ошибка записи снимка equity в SQLite: {e}")
 
-    def schedule_closed_pnl_sync(self, symbol: str, order_id: str = "", margin_used: float = 0.0, delay_sec: Optional[float] = None):
+    def schedule_closed_pnl_sync(
+        self,
+        symbol: str,
+        order_id: str = "",
+        margin_used: float = 0.0,
+        delay_sec: Optional[float] = None,
+        est_pnl_pct: Optional[float] = None,
+    ):
         """Ставит в очередь неблокирующую сверку закрытия с Bybit get_closed_pnl через 3-5с."""
         delay = float(delay_sec if delay_sec is not None else getattr(config, "CLOSED_PNL_SYNC_DELAY_SEC", 4.0))
         if not hasattr(self, "_pending_pnl_sync"):
             self._pending_pnl_sync = []
-        self._pending_pnl_sync.append((symbol.upper(), str(order_id or ""), float(margin_used or 0.0), time.time() + delay))
+        self._pending_pnl_sync.append((
+            symbol.upper(),
+            str(order_id or ""),
+            float(margin_used or 0.0),
+            time.time() + delay,
+            est_pnl_pct,
+        ))
 
-    def reconcile_closed_pnl(self, symbol: str, order_id: str = "", margin_used: float = 0.0, limit: int = 10) -> int:
+    def reconcile_closed_pnl(
+        self,
+        symbol: str,
+        order_id: str = "",
+        margin_used: float = 0.0,
+        limit: int = 10,
+        est_pnl_pct: Optional[float] = None,
+    ) -> int:
         """Запрашивает Bybit v5 get_closed_pnl и обновляет точный Net PnL (USDT) в SQLite."""
         db = getattr(self, "db", None)
         client = getattr(self, "client", None)
@@ -1198,9 +1251,11 @@ class BybitMultiFuturesBot:
             items = resp.get("result", {}).get("list", []) or []
             min_orphan = float(getattr(self, "_bot_start_ts", time.time()) or time.time()) - 300.0
             synced = 0
+            matched_actual_pnl: Optional[float] = None
             for idx, item in enumerate(items):
                 item_oid = str(item.get("orderId") or "")
-                eff_margin = margin_used if ((order_id and item_oid == order_id) or (not order_id and idx == 0)) else 0.0
+                is_primary = bool((order_id and item_oid == order_id) or (not order_id and idx == 0))
+                eff_margin = margin_used if is_primary else 0.0
                 if db.upsert_closed_pnl_record(
                     item,
                     margin_used=eff_margin,
@@ -1208,6 +1263,28 @@ class BybitMultiFuturesBot:
                     min_orphan_ts=min_orphan,
                 ):
                     synced += 1
+                    if is_primary:
+                        try:
+                            actual_pnl = float(item.get("closedPnl") or 0.0)
+                            actual_exit = float(item.get("avgExitPrice") or item.get("orderPrice") or 0.0)
+                            matched_actual_pnl = actual_pnl
+                            log.info(
+                                f"[{symbol}] Сверка get_closed_pnl: Net PnL {actual_pnl:+.4f} USDT @ {actual_exit}"
+                            )
+                        except Exception:
+                            pass
+            if matched_actual_pnl is not None and est_pnl_pct is not None:
+                pr = getattr(self, "portfolio_risk", None)
+                if pr is not None:
+                    est_pos = float(est_pnl_pct) > 1e-9
+                    est_neg = float(est_pnl_pct) < -1e-9
+                    act_pos = matched_actual_pnl > 1e-9
+                    act_neg = matched_actual_pnl < -1e-9
+                    # Если оценка в момент WS-гонки разошлась по знаку (или была 0.0) с реальным Net PnL — корректируем cooldown-счетчик
+                    if (act_neg and not est_neg) or (act_pos and not est_pos):
+                        pr.record_closed_trade(symbol, matched_actual_pnl)
+                        if hasattr(self, "save_state"):
+                            self.save_state()
             return synced
         except Exception as e:
             log.debug(f"[{symbol}] Ошибка сверки get_closed_pnl: {e}")
@@ -1222,15 +1299,19 @@ class BybitMultiFuturesBot:
         still_waiting = []
         ready = []
         for entry in list(pending):
-            sym, oid, m_used, due = entry
+            if len(entry) >= 5:
+                sym, oid, m_used, due, est_pnl = entry[:5]
+            else:
+                sym, oid, m_used, due = entry[:4]
+                est_pnl = None
             if now >= due:
-                ready.append((sym, oid, m_used))
+                ready.append((sym, oid, m_used, est_pnl))
             else:
                 still_waiting.append(entry)
         self._pending_pnl_sync = still_waiting
         any_synced = 0
-        for sym, oid, m_used in ready:
-            any_synced += self.reconcile_closed_pnl(sym, order_id=oid, margin_used=m_used)
+        for sym, oid, m_used, est_pnl in ready:
+            any_synced += self.reconcile_closed_pnl(sym, order_id=oid, margin_used=m_used, est_pnl_pct=est_pnl)
         if any_synced > 0 and not getattr(config, "SHADOW_MODE", False):
             try:
                 eq = self.get_wallet_equity()
@@ -1249,17 +1330,31 @@ class BybitMultiFuturesBot:
             )
             cur_pos_side = str(cur_pos.get("side") or ("Sell" if is_short else "Buy"))
 
+            now_ts = time.time()
             exec_p = None
             close_oid = ""
+            tp1_oid_known = str(getattr(cur_risk, "tp1_order_id", "") or "") if cur_risk else ""
+            entry_oid_known = str(getattr(cur_risk, "entry_order_id", "") or "") if cur_risk else ""
             exec_info = getattr(self, "last_exec_info", {}).pop(sym, None)
+            rejected_exec_price = None
             if isinstance(exec_info, dict) and exec_info.get("price", 0.0) > 0:
-                if not exec_info.get("side") or exec_info["side"].lower() != cur_pos_side.lower():
+                ei_side = str(exec_info.get("side") or "")
+                ei_oid = str(exec_info.get("order_id") or "")
+                ei_ts = float(exec_info.get("ts") or 0.0)
+                side_ok = (not ei_side) or (ei_side.lower() != cur_pos_side.lower())
+                oid_is_non_close = bool(ei_oid and ei_oid in (tp1_oid_known, entry_oid_known))
+                fresh_ok = (ei_ts <= 0.0) or ((now_ts - ei_ts) <= 15.0)
+                if side_ok and not oid_is_non_close and fresh_ok:
                     exec_p = float(exec_info["price"])
-                    close_oid = str(exec_info.get("order_id") or "")
+                    close_oid = ei_oid
+                else:
+                    rejected_exec_price = float(exec_info["price"])
 
             raw_exec_p = getattr(self, "last_exec_prices", {}).pop(sym, None)
             if exec_p is None and raw_exec_p:
-                exec_p = float(raw_exec_p)
+                raw_val = float(raw_exec_p)
+                if rejected_exec_price is None or abs(raw_val - rejected_exec_price) > 1e-12:
+                    exec_p = raw_val
 
             ws_p = getattr(self, "ws_prices", {}).get(sym)
             sl_p = float((cur_risk.stop_loss if cur_risk else 0.0) or cur_pos.get("stop_loss") or 0.0)
@@ -1271,22 +1366,39 @@ class BybitMultiFuturesBot:
                 if (not is_short and exit_price >= tp_p * 0.9985) or (is_short and exit_price <= tp_p * 1.0015):
                     hit_tp = True
 
+            is_profitable_exit = False
+            if entry_price > 0 and exit_price > 0:
+                is_profitable_exit = (exit_price < entry_price) if is_short else (exit_price > entry_price)
+
+            hit_sl = False
+            if sl_p > 0 and exit_price > 0 and not is_profitable_exit:
+                if (is_short and exit_price >= sl_p * 0.9985) or (not is_short and exit_price <= sl_p * 1.0015):
+                    hit_sl = True
+
+            be_price = entry_price * (1.0 - BREAKEVEN_OFFSET if is_short else 1.0 + BREAKEVEN_OFFSET) if entry_price > 0 else 0.0
+            near_be = (
+                be_price > 0 and exit_price > 0 and abs(exit_price - be_price) / entry_price <= 0.005
+            ) if (cur_risk and cur_risk.breakeven_applied and entry_price > 0) else False
+
             if hit_tp:
                 reason = "TP2" if (cur_risk and cur_risk.tp1_executed) else "TP"
             elif cur_risk and cur_risk.trailing_active:
-                reason = "Trailing SL"
+                reason = "Trailing SL" if (is_profitable_exit or not hit_sl) else "Stop-Loss"
             elif cur_risk and cur_risk.native_trailing_active:
-                be_price = entry_price * (1.0 - BREAKEVEN_OFFSET if is_short else 1.0 + BREAKEVEN_OFFSET) if entry_price > 0 else 0.0
-                moved_past_be = (
-                    (is_short and exit_price < be_price * 0.9985)
-                    or (not is_short and exit_price > be_price * 1.0015)
-                ) if (cur_risk.breakeven_applied and be_price > 0) else False
-                if not cur_risk.breakeven_applied or moved_past_be:
-                    reason = "Trailing SL"
+                if not is_profitable_exit:
+                    reason = "Безубыток" if near_be else "Stop-Loss"
+                elif cur_risk.breakeven_applied and be_price > 0:
+                    moved_past_be = (
+                        (is_short and exit_price < be_price * 0.9985)
+                        or (not is_short and exit_price > be_price * 1.0015)
+                    )
+                    reason = "Trailing SL" if moved_past_be else "Безубыток"
                 else:
-                    reason = "Безубыток"
+                    reason = "Trailing SL"
             elif cur_risk and cur_risk.breakeven_applied:
-                reason = "Безубыток"
+                reason = "Безубыток" if (is_profitable_exit or near_be) else "Stop-Loss"
+            elif hit_sl or (entry_price > 0 and exit_price > 0 and not is_profitable_exit):
+                reason = "Stop-Loss"
             else:
                 reason = "SL/TP на бирже"
 
@@ -1334,7 +1446,7 @@ class BybitMultiFuturesBot:
                     is_shadow=False,
                     details=f"{source}: {reason} @ {exit_price} | PnL: {sign}{pnl_pct:.2f}%",
                 )
-                self.schedule_closed_pnl_sync(sym, order_id=close_oid, margin_used=margin_used)
+                self.schedule_closed_pnl_sync(sym, order_id=close_oid, margin_used=margin_used, est_pnl_pct=pnl_pct)
             else:
                 trade_log.info(f"[{sym}] {source}: Позиция закрыта на бирже (size=0).")
                 self._db_record_trade(
@@ -1347,7 +1459,7 @@ class BybitMultiFuturesBot:
                     pos_ref=getattr(cur_risk, "pos_ref", "") if cur_risk else "",
                     details=f"{source}: Позиция закрыта на бирже (size=0)",
                 )
-                self.schedule_closed_pnl_sync(sym, order_id=close_oid)
+                self.schedule_closed_pnl_sync(sym, order_id=close_oid, est_pnl_pct=0.0)
         except Exception as e:
             log.debug(f"Ошибка логирования закрытия на бирже [{sym}]: {e}")
             trade_log.info(f"[{sym}] {source}: Позиция закрыта на бирже (size=0).")
@@ -1416,6 +1528,96 @@ class BybitMultiFuturesBot:
             return True, closed_qty, float(cur_risk.tp1_price or 0.0)
         return False, closed_qty, 0.0
 
+    def _record_exchange_tp1_fill(
+        self,
+        sym: str,
+        cur_pos: Optional[dict],
+        cur_risk: PositionRiskState,
+        closed_qty: float,
+        tp1_fill_p: float,
+        new_size: Optional[float] = None,
+        source: str = "WebSocket",
+    ):
+        """Идемпотентно фиксирует исполнение биржевого TP1 (trade.log, SQLite, get_closed_pnl и перенос в БУ)."""
+        if cur_risk.tp1_executed:
+            return
+        cur_risk.tp1_executed = True
+        eff_closed = float(closed_qty or 0.0)
+        if eff_closed > 0:
+            cur_risk.tp1_closed_qty = eff_closed
+        if tp1_fill_p > 0:
+            cur_risk.tp1_fill_price = float(tp1_fill_p)
+        if new_size is not None and new_size >= 0:
+            cur_risk.size = float(new_size)
+            if cur_pos is not None:
+                cur_pos["size"] = float(new_size)
+        elif eff_closed > 0 and cur_risk.size > eff_closed:
+            rem = round(max(0.0, cur_risk.size - eff_closed), 8)
+            cur_risk.size = rem
+            if cur_pos is not None:
+                cur_pos["size"] = rem
+
+        if hasattr(self, "last_exec_prices"):
+            self.last_exec_prices.pop(sym, None)
+        if hasattr(self, "last_exec_info"):
+            self.last_exec_info.pop(sym, None)
+
+        eff_price = float(tp1_fill_p or cur_risk.tp1_price or 0.0)
+        trade_log.info(
+            f"[{sym}] {source}: Обнаружено частичное закрытие TP1 на бирже (закрыто: {round(eff_closed, 8)})."
+        )
+        tp1_oid_ws = str(getattr(cur_risk, "tp1_order_id", "") or "")
+        self._db_record_trade(
+            symbol=sym,
+            action="ЧАСТИЧНЫЙ TP",
+            side="Sell" if cur_risk.is_long else "Buy",
+            strategy=getattr(cur_risk, "strategy_tag", ""),
+            price=eff_price,
+            qty=eff_closed,
+            order_id=tp1_oid_ws,
+            exec_type="ExchangeLimitTP1",
+            pos_ref=getattr(cur_risk, "pos_ref", ""),
+            is_profit=True,
+            details=f"{source} TP1: закрыто {round(eff_closed, 8)} @ {eff_price}",
+        )
+        self.schedule_closed_pnl_sync(
+            sym,
+            order_id=tp1_oid_ws,
+            margin_used=float(getattr(cur_risk, "margin_used", 0.0) or 0.0),
+        )
+        if PARTIAL_TP_MOVE_BE and not cur_risk.breakeven_applied and cur_risk.entry_price > 0 and hasattr(self, "client"):
+            be_price = cur_risk.entry_price * (1 + BREAKEVEN_OFFSET if cur_risk.is_long else 1 - BREAKEVEN_OFFSET)
+            rounded_be = self.round_price(sym, be_price)
+            pos_idx = self.get_position_idx(sym, cur_risk.side)
+            try:
+                r_ts = self._api_call(
+                    self.client.set_trading_stop,
+                    category="linear",
+                    symbol=sym,
+                    stopLoss=self.format_price(sym, rounded_be),
+                    positionIdx=pos_idx
+                )
+                if isinstance(r_ts, dict) and r_ts.get("retCode", 0) != 0 and not self._is_stop_not_modified(r_ts):
+                    raise RuntimeError(f"retCode={r_ts.get('retCode')}: {r_ts.get('retMsg')}")
+                cur_risk.stop_loss = rounded_be
+                if cur_pos is not None:
+                    cur_pos["stop_loss"] = rounded_be
+                cur_risk.breakeven_applied = True
+                if hasattr(self, "breakeven_applied"):
+                    self.breakeven_applied[sym] = True
+                trade_log.info(f"[{sym}] {source}: Стоп перенесен в безубыток: {rounded_be}")
+            except Exception as e:
+                if self._is_stop_not_modified(e):
+                    cur_risk.stop_loss = rounded_be
+                    if cur_pos is not None:
+                        cur_pos["stop_loss"] = rounded_be
+                    cur_risk.breakeven_applied = True
+                    if hasattr(self, "breakeven_applied"):
+                        self.breakeven_applied[sym] = True
+                else:
+                    log.warning(f"[{sym}] {source}: Ошибка переноса стопа в безубыток: {e}")
+        self.save_state()
+
     def _handle_ws_position(self, message: dict, ws_gen: Optional[int] = None):
         """
         Real-time обработчик изменений позиций по приватному WebSocket Bybit.
@@ -1451,6 +1653,15 @@ class BybitMultiFuturesBot:
 
                     if size == 0.0:
                         if cur_pos is not None:
+                            # Защита от запоздалого pre-open пакета size=0 сразу после открытия позиции
+                            upd_raw = item.get("updatedTime")
+                            if upd_raw not in (None, "") and cur_risk is not None and float(getattr(cur_risk, "opened_at", 0.0) or 0.0) > 0:
+                                try:
+                                    upd_sec = float(upd_raw) / 1000.0
+                                    if upd_sec > 0 and upd_sec < (float(cur_risk.opened_at) - 1.0):
+                                        continue
+                                except Exception:
+                                    pass
                             self._log_exchange_close(sym, cur_pos, cur_risk, source="WebSocket")
                             self.positions[sym] = None
                             self.risk_states[sym] = None
@@ -1461,66 +1672,15 @@ class BybitMultiFuturesBot:
                             if size < cur_risk.size and not cur_risk.tp1_executed:
                                 confirmed, closed_qty, tp1_fill_p = self._is_confirmed_tp1_reduction(sym, cur_risk, size)
                                 if confirmed:
-                                    cur_risk.tp1_executed = True
-                                    cur_risk.tp1_closed_qty = closed_qty
-                                    if tp1_fill_p > 0:
-                                        cur_risk.tp1_fill_price = tp1_fill_p
-                                    cur_risk.size = size
-                                    cur_pos["size"] = size
-                                    if hasattr(self, "last_exec_prices"):
-                                        self.last_exec_prices.pop(sym, None)
-                                    if hasattr(self, "last_exec_info"):
-                                        self.last_exec_info.pop(sym, None)
-                                    trade_log.info(
-                                        f"[{sym}] WebSocket: Обнаружено частичное закрытие TP1 на бирже (закрыто: {closed_qty})."
+                                    self._record_exchange_tp1_fill(
+                                        sym=sym,
+                                        cur_pos=cur_pos,
+                                        cur_risk=cur_risk,
+                                        closed_qty=closed_qty,
+                                        tp1_fill_p=tp1_fill_p,
+                                        new_size=size,
+                                        source="WebSocket",
                                     )
-                                    tp1_oid_ws = str(getattr(cur_risk, "tp1_order_id", "") or "")
-                                    self._db_record_trade(
-                                        symbol=sym,
-                                        action="ЧАСТИЧНЫЙ TP",
-                                        side="Sell" if cur_risk.is_long else "Buy",
-                                        strategy=getattr(cur_risk, "strategy_tag", ""),
-                                        price=tp1_fill_p or cur_risk.tp1_price,
-                                        qty=closed_qty,
-                                        order_id=tp1_oid_ws,
-                                        exec_type="ExchangeLimitTP1",
-                                        pos_ref=getattr(cur_risk, "pos_ref", ""),
-                                        is_profit=True,
-                                        details=f"WS TP1: закрыто {closed_qty} @ {tp1_fill_p or cur_risk.tp1_price}",
-                                    )
-                                    self.schedule_closed_pnl_sync(
-                                        sym,
-                                        order_id=tp1_oid_ws,
-                                        margin_used=float(getattr(cur_risk, "margin_used", 0.0) or 0.0),
-                                    )
-                                    if PARTIAL_TP_MOVE_BE and not cur_risk.breakeven_applied:
-                                        be_price = cur_risk.entry_price * (1 + BREAKEVEN_OFFSET if cur_risk.is_long else 1 - BREAKEVEN_OFFSET)
-                                        rounded_be = self.round_price(sym, be_price)
-                                        pos_idx = self.get_position_idx(sym, cur_risk.side)
-                                        try:
-                                            r_ts = self._api_call(
-                                                self.client.set_trading_stop,
-                                                category="linear",
-                                                symbol=sym,
-                                                stopLoss=self.format_price(sym, rounded_be),
-                                                positionIdx=pos_idx
-                                            )
-                                            if isinstance(r_ts, dict) and r_ts.get("retCode", 0) != 0 and not self._is_stop_not_modified(r_ts):
-                                                raise RuntimeError(f"retCode={r_ts.get('retCode')}: {r_ts.get('retMsg')}")
-                                            cur_risk.stop_loss = rounded_be
-                                            cur_pos["stop_loss"] = rounded_be
-                                            cur_risk.breakeven_applied = True
-                                            self.breakeven_applied[sym] = True
-                                            trade_log.info(f"[{sym}] WebSocket: Стоп перенесен в безубыток: {rounded_be}")
-                                        except Exception as e:
-                                            if self._is_stop_not_modified(e):
-                                                cur_risk.stop_loss = rounded_be
-                                                cur_pos["stop_loss"] = rounded_be
-                                                cur_risk.breakeven_applied = True
-                                                self.breakeven_applied[sym] = True
-                                            else:
-                                                log.warning(f"[{sym}] WebSocket: Ошибка переноса стопа в безубыток: {e}")
-                                    self.save_state()
                                 else:
                                     cur_pos["size"] = size
                                     cur_risk.size = size
@@ -1555,21 +1715,35 @@ class BybitMultiFuturesBot:
                 exec_q = item.get("execQty")
                 side = item.get("side")
                 exec_type = str(item.get("execType", "Trade"))
+                exec_oid = str(item.get("orderId") or "")
                 if sym and exec_p and exec_type in ("Trade", "BustTrade", "AdlTrade", ""):
                     try:
-                        if not hasattr(self, "last_exec_prices"):
-                            self.last_exec_prices = {}
-                        if not hasattr(self, "last_exec_info"):
-                            self.last_exec_info = {}
-                        px = float(exec_p)
-                        self.last_exec_prices[sym] = px
-                        self.last_exec_info[sym] = {
-                            "price": px,
-                            "side": str(side or ""),
-                            "exec_type": exec_type,
-                            "order_id": str(item.get("orderId") or ""),
-                            "ts": time.time(),
-                        }
+                        # Не перезаписываем last_exec_info/prices запоздалыми событиями входа или TP1,
+                        # чтобы они не подменяли цену финального закрытия при WS-гонке.
+                        r_active = getattr(self, "risk_states", {}).get(sym)
+                        is_non_close_ord = False
+                        if r_active is not None and exec_oid:
+                            known_non_close = {
+                                str(getattr(r_active, "tp1_order_id", "") or ""),
+                                str(getattr(r_active, "entry_order_id", "") or ""),
+                            }
+                            known_non_close.discard("")
+                            if exec_oid in known_non_close:
+                                is_non_close_ord = True
+                        if not is_non_close_ord:
+                            if not hasattr(self, "last_exec_prices"):
+                                self.last_exec_prices = {}
+                            if not hasattr(self, "last_exec_info"):
+                                self.last_exec_info = {}
+                            px = float(exec_p)
+                            self.last_exec_prices[sym] = px
+                            self.last_exec_info[sym] = {
+                                "price": px,
+                                "side": str(side or ""),
+                                "exec_type": exec_type,
+                                "order_id": exec_oid,
+                                "ts": time.time(),
+                            }
                     except Exception:
                         pass
                 trade_log.info(f"[{sym}] WS Fill ({exec_type}): {side} {exec_q} @ {exec_p}")
@@ -1633,12 +1807,21 @@ class BybitMultiFuturesBot:
                         r_st = self.risk_states[sym]
                         if oid and oid == r_st.tp1_order_id:
                             if status == "Filled":
-                                r_st.tp1_executed = True
-                                if avg_p > 0:
-                                    r_st.tp1_fill_price = avg_p
-                                if cum_qty > 0:
-                                    r_st.tp1_closed_qty = cum_qty
-                                self.save_state()
+                                if not r_st.tp1_executed:
+                                    self._record_exchange_tp1_fill(
+                                        sym=sym,
+                                        cur_pos=self.positions.get(sym),
+                                        cur_risk=r_st,
+                                        closed_qty=cum_qty or (r_st.initial_size * PARTIAL_TP_RATIO),
+                                        tp1_fill_p=avg_p or r_st.tp1_price,
+                                        source="WebSocket",
+                                    )
+                                else:
+                                    if avg_p > 0:
+                                        r_st.tp1_fill_price = avg_p
+                                    if cum_qty > 0:
+                                        r_st.tp1_closed_qty = cum_qty
+                                    self.save_state()
                             elif status in ("Cancelled", "Rejected", "Deactivated"):
                                 r_st.tp1_order_id = ""
                                 self.save_state()
@@ -3045,6 +3228,68 @@ class BybitMultiFuturesBot:
                             if atr_value > 0:
                                 max_drift = min(max_drift, atr_value * max_chase_atr)
 
+                            def _try_repost_maker_passive() -> bool:
+                                nonlocal order_id, entry_order_id, limit_price, maker_resp, chase_count, last_chase_ts, last_rest_poll_ts
+                                if not (
+                                    getattr(config, "USE_MAKER_CHASE", True)
+                                    and SMART_EXECUTION_TIMEOUT >= 2.0
+                                    and chase_count < max_chase_attempts
+                                    and (SMART_EXECUTION_TIMEOUT - (time.time() - t0)) >= 1.5
+                                ):
+                                    return False
+                                try:
+                                    t_rp = self._safe_api_call(self.client.get_tickers, category="linear", symbol=symbol)
+                                    if not isinstance(t_rp, dict):
+                                        return False
+                                    tl_rp = t_rp.get("result", {}).get("list", [])
+                                    if not tl_rp:
+                                        return False
+                                    nbid = float(tl_rp[0].get("bid1Price") or 0.0)
+                                    nask = float(tl_rp[0].get("ask1Price") or 0.0)
+                                    if nbid <= 0 or nask < nbid or ((nask - nbid) / nbid) > max_spread:
+                                        return False
+                                    tick = float(self.instruments.get(symbol, {}).get("tick_size", 0.0) or 0.0)
+                                    # Шагаем на 1 тик пассивнее, чтобы PostOnly не пересекал стакан при быстром импульсе
+                                    raw_p = (nbid - tick) if side == "Buy" else (nask + tick)
+                                    if raw_p <= 0:
+                                        raw_p = nbid if side == "Buy" else nask
+                                    new_p = self.round_price(symbol, raw_p)
+                                    drift_ok = (new_p - price <= max_drift) if side == "Buy" else (price - new_p <= max_drift)
+                                    if new_p <= 0 or not drift_ok:
+                                        return False
+                                    rp_resp = self._api_call(
+                                        self.client.place_order,
+                                        category="linear",
+                                        symbol=symbol,
+                                        side=side,
+                                        orderType="Limit",
+                                        price=self.format_price(symbol, new_p),
+                                        qty=self.format_qty(symbol, qty),
+                                        positionIdx=pos_idx,
+                                        timeInForce="PostOnly",
+                                        reduceOnly=False,
+                                    )
+                                    if isinstance(rp_resp, dict) and rp_resp.get("retCode", 0) != 0:
+                                        return False
+                                    new_oid = rp_resp.get("result", {}).get("orderId") if isinstance(rp_resp, dict) else None
+                                    if not new_oid:
+                                        return False
+                                    order_id = new_oid
+                                    entry_order_id = str(new_oid)
+                                    limit_price = new_p
+                                    maker_resp = rp_resp
+                                    chase_count += 1
+                                    last_chase_ts = time.time()
+                                    last_rest_poll_ts = 0.0
+                                    trade_log.info(
+                                        f"[{symbol}] Maker Post-Only ре-пост #{chase_count} (пассивно на 1 тик): "
+                                        f"{self.format_price(symbol, new_p)}"
+                                    )
+                                    return True
+                                except Exception as rpe:
+                                    log.debug(f"[{symbol}] Ошибка ре-поста PostOnly: {rpe}")
+                                    return False
+
                             while time.time() - t0 < SMART_EXECUTION_TIMEOUT:
                                 self.lock.release()
                                 try:
@@ -3091,6 +3336,8 @@ class BybitMultiFuturesBot:
                                     trade_log.info(f"[{symbol}] Maker >=95% исполнен ({filled_qty}), остаток снят!")
                                     break
                                 if ws_st in ("Cancelled", "Rejected", "Deactivated"):
+                                    if ws_cum <= 0 and _try_repost_maker_passive():
+                                        continue
                                     filled_qty = ws_cum
                                     maker_avg_price = ws_avg if ws_avg > 0 else limit_price
                                     log.info(
@@ -3163,6 +3410,8 @@ class BybitMultiFuturesBot:
                                                 trade_log.info(f"[{symbol}] Maker ордер подтвержден исполненным (Filled: {filled_qty})!")
                                                 break
                                             elif hist_status:
+                                                if hist_cum <= 0 and hist_status in ("Cancelled", "Rejected", "Deactivated") and _try_repost_maker_passive():
+                                                    continue
                                                 filled_qty = hist_cum
                                                 maker_avg_price = hist_avg if hist_avg > 0 else limit_price
                                                 log.info(

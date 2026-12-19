@@ -962,6 +962,9 @@ class TestV3AuditRegressionFixes(unittest.TestCase):
         for p in (self.p_db, self.p_prof, self.p_state, self.p_ctrl, self.p_live, self.p_tlog, self.p_blog):
             p.start()
             self.addCleanup(p.stop)
+        web_state.set_bot_instance(None)
+        web_state.set_bot_paused(False, persist=False)
+        self.addCleanup(lambda: (web_state.set_bot_instance(None), web_state.set_bot_paused(False, persist=False)))
 
     def test_analytics_recent_2000_window_orphan_filter_and_tp1_sibling(self):
         db = BotDatabase(self.db_path)
@@ -1544,6 +1547,272 @@ class TestV3AuditRegressionFixes(unittest.TestCase):
         self.assertEqual(len(sh.positions), 0)
         ctrl_after = web_state.read_control_state()
         self.assertFalse(ctrl_after.get("pending_shadow_panic", False))
+
+    def test_stop_loss_label_not_trailing_and_ws_close_race_fixes(self):
+        db = BotDatabase(self.db_path)
+        b = _make_bare_bot(self.tmp.name, db=db)
+        b.ws_prices = {}
+        b.last_exec_prices = {}
+        b.last_exec_info = {}
+        b.ws_orders = {}
+        b.client.set_trading_stop.return_value = {"retCode": 0}
+
+        # 1. Обычный Stop-Loss при native_trailing_active=True (не доходил до БУ) -> Stop-Loss, НЕ Trailing SL
+        risk_sl = PositionRiskState(
+            symbol="AVAXUSDT", side="Sell", entry_price=6.322, size=95.2, initial_size=95.2,
+            stop_loss=6.467, take_profit=6.025, breakeven_applied=False, native_trailing_active=True,
+            margin_used=120.4,
+        )
+        cur_pos_sl = {
+            "side": "Sell", "position": "short", "size": 95.2,
+            "entry_price": 6.322, "stop_loss": 6.467, "take_profit": 6.025,
+        }
+        b.last_exec_prices["AVAXUSDT"] = 6.467
+        b.last_exec_info["AVAXUSDT"] = {"price": 6.467, "side": "Buy", "order_id": "sl-1", "ts": time.time()}
+        with patch.object(bot_mod, "trade_log") as mock_tl:
+            b._log_exchange_close("AVAXUSDT", cur_pos_sl, risk_sl, source="WebSocket")
+            msg_sl = mock_tl.info.call_args[0][0]
+        self.assertIn("Stop-Loss", msg_sl)
+        self.assertNotIn("Trailing SL", msg_sl)
+
+        # 2. Протухший last_exec_info (>15с) или orderId от TP1 НЕ подменяют цену закрытия -> берется живой ws_prices
+        risk_tp1_race = PositionRiskState(
+            symbol="LINKUSDT", side="Sell", entry_price=9.049, size=34.1, initial_size=68.1,
+            stop_loss=9.031, take_profit=8.647, tp1_price=8.813, tp1_order_id="tp1-link",
+            tp1_executed=True, tp1_fill_price=8.813, tp1_closed_qty=34.0,
+            breakeven_applied=True, native_trailing_active=True, margin_used=123.2,
+        )
+        cur_pos_link = {
+            "side": "Sell", "position": "short", "size": 34.1,
+            "entry_price": 9.049, "stop_loss": 9.031, "take_profit": 8.647,
+        }
+        b.ws_prices["LINKUSDT"] = 8.903
+        b.last_exec_prices["LINKUSDT"] = 8.813
+        b.last_exec_info["LINKUSDT"] = {
+            "price": 8.813, "side": "Buy", "order_id": "tp1-link", "ts": time.time() - 7200.0,
+        }
+        with patch.object(bot_mod, "trade_log") as mock_tl:
+            b._log_exchange_close("LINKUSDT", cur_pos_link, risk_tp1_race, source="WebSocket")
+            msg_link = mock_tl.info.call_args[0][0]
+        self.assertIn("@ 8.903", msg_link)
+        self.assertIn("Trailing SL", msg_link)
+
+        # 3. _handle_ws_execution для tp1_order_id не перезаписывает last_exec_info / last_exec_prices
+        b.risk_states["ETHUSDT"] = PositionRiskState(
+            symbol="ETHUSDT", side="Sell", entry_price=1660.0, size=0.2, initial_size=0.2,
+            stop_loss=1700.0, take_profit=1580.0, tp1_price=1616.0, tp1_order_id="tp1-eth-oid",
+            entry_order_id="ent-eth-oid", opened_at=time.time(),
+        )
+        b.positions["ETHUSDT"] = {
+            "side": "Sell", "position": "short", "size": 0.2,
+            "entry_price": 1660.0, "stop_loss": 1700.0, "take_profit": 1580.0, "position_idx": 0,
+        }
+        b._handle_ws_execution(
+            {"data": [{"execId": "ex-tp1", "symbol": "ETHUSDT", "execPrice": "1616.0", "execQty": "0.1", "side": "Buy", "execType": "Trade", "orderId": "tp1-eth-oid"}]},
+            ws_gen=1,
+        )
+        self.assertNotIn("ETHUSDT", b.last_exec_info)
+        self.assertNotIn("ETHUSDT", b.last_exec_prices)
+
+        # 4. _handle_ws_order (TP1 Filled) раньше _handle_ws_position идемпотентно пишет TP1 в SQLite и переносит БУ
+        b._handle_ws_order(
+            {"data": [{"orderId": "tp1-eth-oid", "symbol": "ETHUSDT", "orderStatus": "Filled", "cumExecQty": "0.1", "avgPrice": "1616.0"}]},
+            ws_gen=1,
+        )
+        self.assertTrue(b.risk_states["ETHUSDT"].tp1_executed)
+        self.assertTrue(b.risk_states["ETHUSDT"].breakeven_applied)
+        tp1_rows = [r for r in db.get_trades(limit=20, symbol="ETHUSDT") if r["action"] == "ЧАСТИЧНЫЙ TP"]
+        self.assertEqual(len(tp1_rows), 1)
+        # Следующий пакет _handle_ws_position не дублирует TP1
+        b._handle_ws_position(
+            {"data": [{"symbol": "ETHUSDT", "side": "Sell", "size": "0.1", "positionIdx": 0}]},
+            ws_gen=1,
+        )
+        tp1_rows_after = [r for r in db.get_trades(limit=20, symbol="ETHUSDT") if r["action"] == "ЧАСТИЧНЫЙ TP"]
+        self.assertEqual(len(tp1_rows_after), 1)
+
+        # 5. Запоздалый pre-open WS-пакет size=0 (updatedTime < opened_at - 1s) игнорируется
+        opened_now = time.time()
+        b.risk_states["ETHUSDT"].opened_at = opened_now
+        b._handle_ws_position(
+            {"data": [{"symbol": "ETHUSDT", "side": "", "size": "0", "positionIdx": 0, "updatedTime": str(int((opened_now - 5.0) * 1000))}]},
+            ws_gen=1,
+        )
+        self.assertIsNotNone(b.positions["ETHUSDT"])
+
+        # 6. reconcile_closed_pnl корректирует portfolio_risk при расхождении знака оценки и реального Net PnL
+        b.portfolio_risk.portfolio_loss_streak = 0
+        b.portfolio_risk.symbol_loss_streaks.clear()
+        b.client.get_closed_pnl.return_value = {
+            "retCode": 0,
+            "result": {
+                "list": [{
+                    "symbol": "ETHUSDT", "orderId": "cls-flip-1", "side": "Buy",
+                    "qty": "0.1", "avgEntryPrice": "1660", "avgExitPrice": "1661",
+                    "closedPnl": "-0.45", "openFee": "0.10", "closeFee": "0.10",
+                    "updatedTime": str(int(time.time() * 1000)),
+                }]
+            },
+        }
+        synced = b.reconcile_closed_pnl("ETHUSDT", order_id="cls-flip-1", margin_used=50.0, est_pnl_pct=+0.5)
+        self.assertEqual(synced, 1)
+        self.assertEqual(b.portfolio_risk.portfolio_loss_streak, 1)
+        self.assertEqual(b.portfolio_risk.symbol_loss_streaks.get("ETHUSDT"), 1)
+
+    def test_postonly_cancel_reposts_passive_tick_and_fills_maker(self):
+        b = _make_bare_bot(self.tmp.name)
+        b.instruments["AVAXUSDT"] = {
+            "qty_step": 0.1, "min_qty": 0.1, "min_notional": 5.0,
+            "tick_size": 0.001, "qty_decimals": 1, "price_decimals": 3, "max_leverage": 75.0,
+        }
+        b.positions["AVAXUSDT"] = None
+        b.risk_states["AVAXUSDT"] = None
+        b.breakeven_applied["AVAXUSDT"] = False
+        b.get_available_balance = MagicMock(return_value=1000.0)
+        b.get_wallet_equity = MagicMock(return_value=1000.0)
+        b.ws_orders = {}
+
+        # 1-й get_tickers: начальный вход; 2-й get_tickers: ре-пост после мгновенного PostOnly Cancel
+        b.client.get_tickers.side_effect = [
+            {"retCode": 0, "result": {"list": [{"bid1Price": "6.319", "ask1Price": "6.320"}]}},
+            {"retCode": 0, "result": {"list": [{"bid1Price": "6.322", "ask1Price": "6.323"}]}},
+        ]
+        b.client.get_open_orders.return_value = {"retCode": 0, "result": {"list": []}}
+        b.client.get_order_history.return_value = {"retCode": 0, "result": {"list": []}}
+
+        call_idx = {"n": 0}
+        def _place_se(**kwargs):
+            if kwargs.get("reduceOnly"):
+                return {"retCode": 0, "result": {"orderId": "tp1-avax"}}
+            call_idx["n"] += 1
+            if call_idx["n"] == 1:
+                # 1-й PostOnly мгновенно отменен биржей (0 исполнения)
+                b.ws_orders["po-1"] = {"status": "Cancelled", "cum_qty": 0.0, "avg_price": 0.0, "ts": time.time()}
+                return {"retCode": 0, "result": {"orderId": "po-1"}}
+            # 2-й PostOnly (ре-пост на 1 тик пассивнее: ask1 + tick = 6.324) исполняется как Maker
+            b.ws_orders["po-2"] = {
+                "status": "Filled",
+                "cum_qty": float(kwargs["qty"]),
+                "avg_price": float(kwargs["price"]),
+                "ts": time.time(),
+            }
+            return {"retCode": 0, "result": {"orderId": "po-2"}}
+
+        b.client.place_order.side_effect = _place_se
+        b.client.set_trading_stop.return_value = {"retCode": 0}
+
+        with patch.object(bot_mod, "USE_SMART_EXECUTION", True), \
+             patch.object(bot_mod, "SMART_EXECUTION_TIMEOUT", 12.0), \
+             patch.object(config, "USE_MAKER_CHASE", True), \
+             patch.object(config, "MAX_MAKER_CHASE_ATTEMPTS", 2), \
+             patch.object(config, "MAX_MAKER_CHASE_PCT", 0.004), \
+             patch.object(bot_mod.time, "sleep"):
+            res = b.open_position("AVAXUSDT", "Sell", price=6.320, atr_value=0.066)
+
+        self.assertIsNotNone(res)
+        entry_calls = [c for c in b.client.place_order.call_args_list if not c.kwargs.get("reduceOnly")]
+        # Ровно 2 PostOnly (начальный 6.320 + пассивный ре-пост 6.324), 0 Market-ордеров!
+        self.assertEqual(len(entry_calls), 2)
+        self.assertEqual(entry_calls[0].kwargs["timeInForce"], "PostOnly")
+        self.assertEqual(entry_calls[0].kwargs["price"], "6.320")
+        self.assertEqual(entry_calls[1].kwargs["timeInForce"], "PostOnly")
+        self.assertEqual(entry_calls[1].kwargs["price"], "6.324")
+        self.assertAlmostEqual(b.positions["AVAXUSDT"]["entry_price"], 6.324, places=3)
+
+        # Частично исполненный PostOnly Cancel (cum_qty > 0) НЕ делает ре-пост полного объема,
+        # а безопасно добирает остаток по Market.
+        b2 = _make_bare_bot(self.tmp.name)
+        b2.instruments["AVAXUSDT"] = dict(b.instruments["AVAXUSDT"])
+        b2.positions["AVAXUSDT"] = None
+        b2.risk_states["AVAXUSDT"] = None
+        b2.breakeven_applied["AVAXUSDT"] = False
+        b2.get_available_balance = MagicMock(return_value=1000.0)
+        b2.get_wallet_equity = MagicMock(return_value=1000.0)
+        b2.ws_orders = {}
+        b2.client.get_tickers.return_value = {"retCode": 0, "result": {"list": [{"bid1Price": "6.319", "ask1Price": "6.320"}]}}
+        b2.client.get_open_orders.return_value = {"retCode": 0, "result": {"list": []}}
+        b2.client.get_order_history.return_value = {"retCode": 0, "result": {"list": []}}
+        b2.client.get_positions.return_value = {"retCode": 0, "result": {"list": []}}
+        b2.client.cancel_order.return_value = {"retCode": 0}
+        b2.client.set_trading_stop.return_value = {"retCode": 0}
+
+        def _partial_se(**kwargs):
+            if kwargs.get("reduceOnly"):
+                return {"retCode": 0, "result": {"orderId": "tp1-avax-2"}}
+            if kwargs.get("timeInForce") == "PostOnly":
+                half_q = round(float(kwargs["qty"]) * 0.5, 1)
+                b2.ws_orders["po-part"] = {"status": "Cancelled", "cum_qty": half_q, "avg_price": 6.320, "ts": time.time()}
+                return {"retCode": 0, "result": {"orderId": "po-part"}}
+            return {"retCode": 0, "result": {"orderId": "mkt-rem"}}
+
+        b2.client.place_order.side_effect = _partial_se
+        with patch.object(bot_mod, "USE_SMART_EXECUTION", True), \
+             patch.object(bot_mod, "SMART_EXECUTION_TIMEOUT", 12.0), \
+             patch.object(config, "USE_MAKER_CHASE", True), \
+             patch.object(config, "MAX_MAKER_CHASE_ATTEMPTS", 2), \
+             patch.object(bot_mod.time, "sleep"):
+            res2 = b2.open_position("AVAXUSDT", "Sell", price=6.320, atr_value=0.066)
+
+        self.assertIsNotNone(res2)
+        entry_calls2 = [c for c in b2.client.place_order.call_args_list if not c.kwargs.get("reduceOnly")]
+        post_only_calls2 = [c for c in entry_calls2 if c.kwargs.get("timeInForce") == "PostOnly"]
+        mkt_calls2 = [c for c in entry_calls2 if c.kwargs.get("orderType") == "Market"]
+        self.assertEqual(len(post_only_calls2), 1)
+        self.assertEqual(len(mkt_calls2), 1)
+
+    def test_api_call_auto_time_resync_and_zero_est_pnl_reconciliation(self):
+        db = BotDatabase(self.db_path)
+        b = _make_bare_bot(self.tmp.name, db=db)
+        b._last_auto_time_sync = 0.0
+        b._consecutive_400_errors = 0
+
+        # 1. Две подряд ошибки ErrCode: 400 запускают sync_exchange_time и сразу повторяют запрос успешно
+        bad_400 = RuntimeError("Bad request. retries exceeded maximum. (ErrCode: 400)")
+        fn_400 = MagicMock(side_effect=[bad_400, bad_400, {"retCode": 0, "ok": True}])
+        with patch.object(bot_mod, "sync_exchange_time", return_value=True) as mock_sync:
+            with self.assertRaises(RuntimeError):
+                b._api_call(fn_400)
+            mock_sync.assert_not_called()
+            self.assertEqual(b._consecutive_400_errors, 1)
+
+            res = b._api_call(fn_400)
+            self.assertEqual(res, {"retCode": 0, "ok": True})
+            mock_sync.assert_called_once()
+            self.assertEqual(b._consecutive_400_errors, 0)
+
+            # 2. В течение 60с cooldown повторный 10002 НЕ спамит sync_exchange_time
+            fn_10002_cd = MagicMock(side_effect=RuntimeError("ErrCode: 10002 invalid timestamp"))
+            with self.assertRaises(RuntimeError):
+                b._api_call(fn_10002_cd)
+            mock_sync.assert_called_once()
+
+        # 3. После сброса cooldown retCode=10002 в ответе сразу ресинхронизирует время и повторяет вызов
+        b._last_auto_time_sync = 0.0
+        fn_rc = MagicMock(side_effect=[{"retCode": 10002, "retMsg": "recv_window"}, {"retCode": 0, "ok": 2}])
+        with patch.object(bot_mod, "sync_exchange_time", return_value=True) as mock_sync2:
+            res2 = b._api_call(fn_rc)
+            self.assertEqual(res2, {"retCode": 0, "ok": 2})
+            mock_sync2.assert_called_once()
+
+        # 4. Нулевая оценка WS (est_pnl_pct=0.0, как при WS-гонке NEARUSDT) корректно дописывает реальный стоп в portfolio_risk
+        b.portfolio_risk.portfolio_loss_streak = 2
+        b.portfolio_risk.portfolio_loss_limit = 3
+        b.portfolio_risk.portfolio_cooldown_until = 0.0
+        b.client.get_closed_pnl.return_value = {
+            "retCode": 0,
+            "result": {
+                "list": [{
+                    "symbol": "NEARUSDT", "orderId": "near-sl-zero", "side": "Buy",
+                    "qty": "174", "avgEntryPrice": "2.231", "avgExitPrice": "2.31",
+                    "closedPnl": "-14.05", "openFee": "0.10", "closeFee": "0.10",
+                    "updatedTime": str(int(time.time() * 1000)),
+                }]
+            },
+        }
+        synced = b.reconcile_closed_pnl("NEARUSDT", order_id="near-sl-zero", margin_used=77.6, est_pnl_pct=0.0)
+        self.assertEqual(synced, 1)
+        self.assertEqual(b.portfolio_risk.portfolio_loss_streak, 3)
+        self.assertGreater(b.portfolio_risk.portfolio_cooldown_until, time.time())
 
 
 if __name__ == "__main__":
