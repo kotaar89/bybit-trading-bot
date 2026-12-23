@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Bybit Futures Bot v0.3.0 — Dashboard</title>
+    <title>Bybit Futures Bot v0.3.0 — Swiss Terminal</title>
+    <!-- Fonts: Condensed Display (Cyrillic) + Technical Monospace -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
     <!-- Tailwind CSS (CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -12,351 +16,680 @@
             theme: {
                 extend: {
                     colors: {
-                        slate: { 850: '#151f32', 950: '#070c18' }
+                        obsidian: {
+                            DEFAULT: '#121211',
+                            panel: '#181816',
+                            elevated: '#1F1F1C',
+                            line: '#2D2C28'
+                        },
+                        cream: {
+                            DEFAULT: '#E6E3DA',
+                            muted: '#A39F94',
+                            dim: '#6E6B62'
+                        },
+                        vermilion: {
+                            DEFAULT: '#EA3D24',
+                            dark: '#C52E18',
+                            soft: 'rgba(234, 61, 36, 0.14)'
+                        },
+                        signal: {
+                            up: '#52D98E',
+                            warn: '#E5A93C'
+                        }
+                    },
+                    fontFamily: {
+                        display: ['"Oswald"', 'Impact', '"Arial Narrow"', 'sans-serif'],
+                        editorial: ['Georgia', '"Times New Roman"', 'serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', 'monospace']
                     }
                 }
             }
         }
     </script>
-    <!-- TradingView Lightweight Charts -->
+    <!-- TradingView Lightweight Charts (SRI preserved) -->
     <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js" integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP" crossorigin="anonymous"></script>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-        .pulse-dot { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+        :root {
+            --obsidian: #121211;
+            --panel: #181816;
+            --elevated: #1F1F1C;
+            --cream: #E6E3DA;
+            --cream-muted: #A39F94;
+            --cream-dim: #6E6B62;
+            --vermilion: #EA3D24;
+            --signal-up: #52D98E;
+            --signal-warn: #E5A93C;
+            --hairline: rgba(230, 227, 218, 0.15);
+            --hairline-strong: rgba(230, 227, 218, 0.32);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--obsidian);
+            color: var(--cream);
+            font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg stroke='%23E6E3DA' stroke-opacity='0.065' stroke-width='1'%3E%3Cline x1='28' y1='24' x2='28' y2='32'/%3E%3Cline x1='24' y1='28' x2='32' y2='28'/%3E%3C/g%3E%3C/svg%3E");
+            background-size: 56px 56px;
+        }
+
+        .font-impact {
+            font-family: "Oswald", Impact, "Arial Narrow", sans-serif;
+            letter-spacing: 0.015em;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .font-accent {
+            font-family: Georgia, "Times New Roman", serif;
+            font-style: italic;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Architectural Swiss Panel */
+        .swiss-panel {
+            background-color: var(--panel);
+            border: 1px solid var(--hairline);
+            position: relative;
+        }
+
+        .swiss-panel-cream {
+            background-color: var(--cream);
+            color: var(--obsidian);
+            border: 1px solid var(--cream);
+            position: relative;
+            background-image: repeating-linear-gradient(
+                90deg,
+                transparent 0,
+                transparent 63px,
+                rgba(18, 18, 17, 0.06) 63px,
+                rgba(18, 18, 17, 0.06) 64px
+            );
+        }
+
+        /* Corner registration crop marks on cards */
+        .crop-marks::before,
+        .crop-marks::after {
+            content: "";
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            pointer-events: none;
+            border-color: rgba(230, 227, 218, 0.45);
+        }
+        .crop-marks::before {
+            top: -1px;
+            left: -1px;
+            border-top: 1.5px solid rgba(230, 227, 218, 0.55);
+            border-left: 1.5px solid rgba(230, 227, 218, 0.55);
+        }
+        .crop-marks::after {
+            bottom: -1px;
+            right: -1px;
+            border-bottom: 1.5px solid rgba(230, 227, 218, 0.55);
+            border-right: 1.5px solid rgba(230, 227, 218, 0.55);
+        }
+
+        .crop-marks-dark::before {
+            border-top-color: rgba(18, 18, 17, 0.7);
+            border-left-color: rgba(18, 18, 17, 0.7);
+        }
+        .crop-marks-dark::after {
+            border-bottom-color: rgba(18, 18, 17, 0.7);
+            border-right-color: rgba(18, 18, 17, 0.7);
+        }
+
+        /* Viewport frame brackets (inspired by Swiss Style Board) */
+        .vp-bracket {
+            position: fixed;
+            width: 18px;
+            height: 18px;
+            pointer-events: none;
+            z-index: 60;
+            border-color: rgba(230, 227, 218, 0.55);
+        }
+
+        /* Swiss segmented tick-ruler progress bar */
+        .tick-ruler {
+            position: relative;
+            height: 8px;
+            background: rgba(230, 227, 218, 0.12);
+            overflow: hidden;
+        }
+        .tick-ruler-ticks {
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(
+                90deg,
+                transparent 0,
+                transparent 19%,
+                rgba(18, 18, 17, 0.85) 19%,
+                rgba(18, 18, 17, 0.85) 20%
+            );
+            pointer-events: none;
+        }
+
+        /* Bauhaus 3x3 dot matrix accent */
+        .dot-matrix {
+            display: grid;
+            grid-template-columns: repeat(3, 4px);
+            gap: 4px;
+        }
+        .dot-matrix span {
+            width: 4px;
+            height: 4px;
+            border-radius: 9999px;
+            background-color: var(--obsidian);
+        }
+
+        /* Sharp custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121211;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #35342F;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #EA3D24;
+        }
+
+        /* Status pulse */
+        .pulse-dot {
+            animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+
+        /* Custom select arrow */
+        select.swiss-select {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23E6E3DA' stroke-width='1.5'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 28px;
+        }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+<body class="bg-obsidian text-cream min-h-screen flex flex-col antialiased selection:bg-vermilion selection:text-cream">
 
-    <!-- Top Header -->
-    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-40 px-4 py-3 sm:px-6">
+    <!-- Viewport Corner Registration Brackets -->
+    <div class="vp-bracket hidden md:block top-2.5 left-2.5 border-t-2 border-l-2"></div>
+    <div class="vp-bracket hidden md:block top-2.5 right-2.5 border-t-2 border-r-2"></div>
+    <div class="vp-bracket hidden md:block bottom-2.5 left-2.5 border-b-2 border-l-2"></div>
+    <div class="vp-bracket hidden md:block bottom-2.5 right-2.5 border-b-2 border-r-2"></div>
+
+    <!-- Top Swiss Header -->
+    <header class="bg-obsidian/95 backdrop-blur-sm border-b border-obsidian-line sticky top-0 z-40 px-4 py-3 sm:px-8">
         <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center space-x-3">
-                <div id="statusDot" class="w-3 h-3 rounded-full bg-emerald-500 pulse-dot"></div>
-                <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-                    Bybit Bot <span class="text-xs bg-indigo-600/60 text-indigo-300 border border-indigo-500/40 px-2 py-0.5 rounded-full font-mono">v0.3.0</span>
+            <!-- Brand & Live Telemetry -->
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <div id="statusDot" class="w-2.5 h-2.5 bg-signal-up pulse-dot shrink-0"></div>
+                <h1 class="text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-vermilion flex items-center gap-2">
+                    <span>BYBIT BOT</span>
+                    <span class="text-cream-dim">•</span>
+                    <span class="text-cream hidden sm:inline">FUTURES TERMINAL</span>
+                    <span class="text-[10px] bg-obsidian-elevated text-cream border border-obsidian-line px-1.5 py-0.5 tracking-widest">v0.3.0</span>
                 </h1>
-                <span id="modeBadge" class="text-xs font-semibold px-2.5 py-1 rounded border uppercase tracking-wider bg-amber-500/20 text-amber-300 border-amber-500/40">
+                <span id="modeBadge" class="text-[10px] font-bold px-2 py-0.5 border uppercase tracking-[0.14em] bg-signal-warn/15 text-signal-warn border-signal-warn/50">
                     DEMO
                 </span>
-                <span id="shadowBadge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/40 uppercase">
+                <span id="shadowBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 bg-cream/10 text-cream border border-cream/35 uppercase tracking-wider">
                     SHADOW
                 </span>
-                <span id="wsStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hidden sm:inline-block">
+                <span id="wsStatusBadge" class="text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest hidden sm:inline-block">
                     WS LIVE
                 </span>
             </div>
 
-            <!-- Tab Switcher -->
-            <div class="flex items-center space-x-2 bg-slate-950 p-1 rounded-lg border border-slate-800 text-sm">
-                <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-3 py-1.5 rounded-md font-medium transition bg-indigo-600 text-white shadow">
-                    Мониторинг
-                </button>
-                <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-3 py-1.5 rounded-md font-medium transition text-slate-400 hover:text-white">
-                    Бэктест
-                </button>
+            <!-- Right: Meta & Tab Switcher -->
+            <div class="flex items-center gap-4">
+                <div class="hidden lg:flex items-center gap-2 text-[10px] tracking-[0.12em] uppercase text-cream-muted">
+                    <span>SWISS</span>
+                    <span class="text-vermilion">•</span>
+                    <span>LINEAR PERP</span>
+                </div>
+                <div class="flex items-center bg-obsidian-panel p-0.5 border border-obsidian-line text-xs uppercase tracking-[0.1em]">
+                    <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-3.5 py-1.5 font-bold transition bg-cream text-obsidian">
+                        Мониторинг
+                    </button>
+                    <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
+                        Бэктест
+                    </button>
+                </div>
             </div>
         </div>
     </header>
 
     <!-- Main Container -->
-    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 sm:px-8 sm:py-7 space-y-7">
 
         <!-- ======================= TAB: OVERVIEW ======================= -->
-        <section id="tabOverview" class="space-y-6">
+        <section id="tabOverview" class="space-y-7">
 
-            <!-- Control Bar (Emergency & Action Buttons) -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center space-x-3">
-                    <span class="text-sm font-medium text-slate-400">Состояние бота:</span>
-                    <span id="botStateText" class="text-sm font-semibold text-emerald-400">АКТИВЕН</span>
-                </div>
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <button id="pauseBtn" onclick="togglePause()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow">
-                        <span>⏸</span> <span>Пауза</span>
-                    </button>
-
-                    <button onclick="openPanicModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-rose-700 hover:bg-rose-600 text-white transition flex items-center gap-1.5 shadow">
-                        <span>🛑</span> <span>PANIC: Закрыть всё</span>
-                    </button>
-
-                    <a href="/api/logs/download?file=trade" download="trade.log" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition inline-flex items-center gap-1.5">
-                        <span>📥</span> <span>Логи Trade</span>
-                    </a>
-
-                    <a href="/api/logs/download?file=bot" download="bot.log" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition inline-flex items-center gap-1.5">
-                        <span>📥</span> <span>Логи Bot</span>
-                    </a>
-
-                    <a id="exportCsvLink" href="/api/trades/export?format=csv" download="trades_export.csv" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 transition inline-flex items-center gap-1.5">
-                        <span>📊</span> <span>Экспорт CSV</span>
-                    </a>
-
-                    <button onclick="openModeModal()" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
-                        Сменить режим
-                    </button>
-                </div>
-            </div>
-
-            <!-- KPI Cards Grid -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <!-- Balance & Equity -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 relative overflow-hidden">
-                    <div class="text-xs uppercase font-medium text-slate-400">Баланс / Equity</div>
-                    <div id="walletBalance" class="text-xl sm:text-2xl font-bold text-white mt-1">-- USDT</div>
-                    <div id="equityBalance" class="text-xs text-slate-400 mt-0.5">Equity: -- USDT</div>
+            <!-- 01 / CONTROL BAR & SYSTEM STATE -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">01</span>
+                        <span class="text-vermilion">/</span>
+                        <span>УПРАВЛЕНИЕ И ТЕЛЕМЕТРИЯ</span>
+                    </div>
+                    <span class="font-accent text-sm normal-case tracking-normal text-vermilion hidden sm:inline">контроль.</span>
                 </div>
 
-                <!-- Unrealized PnL -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 relative overflow-hidden">
-                    <div class="text-xs uppercase font-medium text-slate-400">Нереализованный PnL</div>
-                    <div id="unrealizedPnl" class="text-xl sm:text-2xl font-bold text-slate-300 mt-1">-- $</div>
-                    <div id="unrealizedPnlPct" class="text-xs text-slate-400 mt-0.5">-- %</div>
-                </div>
+                <div class="swiss-panel crop-marks p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <span class="text-[11px] uppercase tracking-[0.12em] text-cream-muted">Статус:</span>
+                        <span id="botStateText" class="text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-signal-up">АКТИВЕН</span>
+                    </div>
 
-                <!-- Daily PnL & Circuit Breaker -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 relative overflow-hidden">
-                    <div class="text-xs uppercase font-medium text-slate-400">Дневной PnL</div>
-                    <div id="dailyPnl" class="text-xl sm:text-2xl font-bold text-slate-300 mt-1">-- $</div>
-                    <div id="circuitBreakerStatus" class="text-xs text-emerald-400 mt-0.5">Защита: Спящий</div>
-                    <div id="peakDrawdownStatus" class="text-[11px] text-slate-500 mt-0.5">Peak DD: 0.0% | x1.00</div>
-                </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="pauseBtn" onclick="togglePause()" class="px-3.5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.1em] bg-signal-warn text-obsidian hover:opacity-90 transition inline-flex items-center gap-1.5">
+                            <span>⏸</span> <span>Пауза</span>
+                        </button>
 
-                <!-- Positions Count & Strategy -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 relative overflow-hidden">
-                    <div class="text-xs uppercase font-medium text-slate-400">Позиции / Стратегия</div>
-                    <div id="activePosCount" class="text-xl sm:text-2xl font-bold text-white mt-1">0 / 3</div>
-                    <div id="strategyInfo" class="text-xs text-indigo-400 mt-0.5">MA_RSI (x5)</div>
-                    <div id="heatStatus" class="text-[11px] text-slate-500 mt-0.5">Heat: 0.0% / 3.5%</div>
+                        <button onclick="openPanicModal()" class="px-3.5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.1em] bg-vermilion hover:bg-vermilion-dark text-cream transition inline-flex items-center gap-1.5 border border-vermilion">
+                            <span>■</span> <span>PANIC: Закрыть всё</span>
+                        </button>
+
+                        <a href="/api/logs/download?file=trade" download="trade.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                            <span>↓</span> <span>Trade</span>
+                        </a>
+
+                        <a href="/api/logs/download?file=bot" download="bot.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                            <span>↓</span> <span>Bot</span>
+                        </a>
+
+                        <a id="exportCsvLink" href="/api/trades/export?format=csv" download="trades_export.csv" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                            <span>CSV</span>
+                        </a>
+
+                        <button onclick="openModeModal()" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-cream/35 text-cream transition">
+                            Режим
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Active Positions Table -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow">
-                <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                        <span>Открытые позиции</span>
-                        <span id="posCountBadge" class="bg-slate-800 text-slate-400 text-xs px-2 py-0.5 rounded-full">0</span>
-                    </h2>
-                    <button onclick="refreshData()" class="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
+            <!-- 02 / PORTFOLIO KPI GRID (Swiss Contrast Composition) -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">02</span>
+                        <span class="text-vermilion">/</span>
+                        <span>ПОРТФЕЛЬ И РИСК</span>
+                    </div>
+                    <span class="text-[10px] text-cream-dim hidden sm:inline">OBSIDIAN • CREAM • VERMILION</span>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <!-- Balance & Equity — Signature Cream Inverted Card -->
+                    <div class="swiss-panel-cream crop-marks crop-marks-dark p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-[10px] uppercase tracking-[0.14em] font-bold text-obsidian/70">Баланс / Equity</div>
+                            <div class="dot-matrix opacity-80 shrink-0 mt-0.5" aria-hidden="true">
+                                <span></span><span></span><span></span>
+                                <span></span><span></span><span></span>
+                                <span></span><span></span><span></span>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <div id="walletBalance" class="font-impact text-2xl sm:text-3xl font-bold leading-none tracking-tight text-obsidian truncate">-- USDT</div>
+                            <div id="equityBalance" class="text-[11px] font-semibold text-obsidian/75 mt-2 tabular-nums">Equity: -- USDT</div>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-obsidian/15 flex items-center justify-between text-[10px] uppercase tracking-widest text-obsidian/60">
+                            <span>КАПИТАЛ</span>
+                            <span class="w-2 h-2 bg-vermilion inline-block"></span>
+                        </div>
+                    </div>
+
+                    <!-- Unrealized PnL -->
+                    <div class="swiss-panel crop-marks p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-[10px] uppercase tracking-[0.14em] font-semibold text-cream-muted">Нереализ. PnL</div>
+                            <span class="text-[10px] text-cream-dim">02/04</span>
+                        </div>
+                        <div class="mt-3">
+                            <div id="unrealizedPnl" class="font-impact text-2xl sm:text-3xl font-bold leading-none text-cream mt-1 truncate">-- $</div>
+                            <div id="unrealizedPnlPct" class="text-xs text-cream-muted mt-2 tabular-nums">-- %</div>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-obsidian-line flex items-center justify-between text-[10px] uppercase tracking-widest text-cream-dim">
+                            <span>ОТКРЫТЫЕ</span>
+                            <span class="font-accent text-xs normal-case text-vermilion">pnl.</span>
+                        </div>
+                    </div>
+
+                    <!-- Daily PnL & Circuit Breaker -->
+                    <div class="swiss-panel crop-marks p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-[10px] uppercase tracking-[0.14em] font-semibold text-cream-muted">Дневной PnL</div>
+                            <span class="text-[10px] text-cream-dim">03/04</span>
+                        </div>
+                        <div class="mt-3">
+                            <div id="dailyPnl" class="font-impact text-2xl sm:text-3xl font-bold leading-none text-cream mt-1 truncate">-- $</div>
+                            <div id="circuitBreakerStatus" class="text-[11px] text-signal-up mt-2">Защита: Спящий</div>
+                            <div id="peakDrawdownStatus" class="text-[10px] text-cream-dim mt-0.5 tabular-nums">Peak DD: 0.0% | x1.00</div>
+                        </div>
+                    </div>
+
+                    <!-- Positions Count, Strategy & Bauhaus Heat Ruler -->
+                    <div class="swiss-panel crop-marks p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-[10px] uppercase tracking-[0.14em] font-semibold text-cream-muted">Позиции / Стратегия</div>
+                            <span class="text-[10px] text-cream-dim">04/04</span>
+                        </div>
+                        <div class="mt-3">
+                            <div id="activePosCount" class="font-impact text-2xl sm:text-3xl font-bold leading-none text-cream mt-1">0 / 3</div>
+                            <div id="strategyInfo" class="text-[11px] font-semibold text-vermilion uppercase tracking-wider mt-2 truncate">-- (x5)</div>
+                            <div id="heatStatus" class="text-[10px] text-cream-muted mt-1 tabular-nums">Heat: 0.00% / 3.5%</div>
+                            <!-- Segmented Swiss Tick-Ruler -->
+                            <div class="tick-ruler mt-2" aria-label="Portfolio Heat">
+                                <div id="heatBarFill" class="h-full bg-vermilion transition-all duration-300" style="width: 0%;"></div>
+                                <div class="tick-ruler-ticks"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 03 / ACTIVE POSITIONS TABLE -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">03</span>
+                        <span class="text-vermilion">/</span>
+                        <span>ОТКРЫТЫЕ ПОЗИЦИИ</span>
+                        <span id="posCountBadge" class="bg-cream text-obsidian font-bold text-[10px] px-1.5 py-0.5 tabular-nums">0</span>
+                    </div>
+                    <button onclick="refreshData()" class="text-[11px] uppercase tracking-[0.12em] text-cream-muted hover:text-vermilion transition inline-flex items-center gap-1.5">
                         <span>↻</span> <span>Обновить</span>
                     </button>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs sm:text-sm">
-                        <thead class="bg-slate-950/60 text-slate-400 uppercase text-[11px] border-b border-slate-800">
-                            <tr>
-                                <th class="px-4 py-3 font-semibold">Символ</th>
-                                <th class="px-4 py-3 font-semibold">Направление</th>
-                                <th class="px-4 py-3 font-semibold">Объем</th>
-                                <th class="px-4 py-3 font-semibold">Вход / Текущая</th>
-                                <th class="px-4 py-3 font-semibold">SL / TP</th>
-                                <th class="px-4 py-3 font-semibold">PnL ($ / %)</th>
-                                <th class="px-4 py-3 text-right font-semibold">Действие</th>
-                            </tr>
-                        </thead>
-                        <tbody id="positionsTableBody" class="divide-y divide-slate-800/60">
-                            <tr>
-                                <td colspan="7" class="px-4 py-8 text-center text-slate-500">
-                                    Нет открытых позиций
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+
+                <div class="swiss-panel overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line">
+                                <tr>
+                                    <th class="px-4 py-3 font-semibold">Символ</th>
+                                    <th class="px-4 py-3 font-semibold">Сторона</th>
+                                    <th class="px-4 py-3 font-semibold">Объем</th>
+                                    <th class="px-4 py-3 font-semibold">Вход / Mark</th>
+                                    <th class="px-4 py-3 font-semibold">SL / TP</th>
+                                    <th class="px-4 py-3 font-semibold">PnL ($ / %)</th>
+                                    <th class="px-4 py-3 text-right font-semibold">Действие</th>
+                                </tr>
+                            </thead>
+                            <tbody id="positionsTableBody" class="divide-y divide-obsidian-line/80">
+                                <tr>
+                                    <td colspan="7" class="px-4 py-8 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]">
+                                        Нет открытых позиций
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
-            <!-- Interactive Charts Section: Candlestick & Equity Curve -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- Candlestick Chart -->
-                <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center space-x-2">
-                            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">График свечей</h3>
-                            <select id="chartSymbolSelect" onchange="loadCandleChart()" class="bg-slate-950 border border-slate-700 text-xs text-white rounded px-2.5 py-1 focus:outline-none">
-                                {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
-                                <option value="{{ sym }}">{{ sym }}</option>
-                                {% endfor %}
-                            </select>
-                            <select id="chartIntervalSelect" onchange="loadCandleChart()" class="bg-slate-950 border border-slate-700 text-xs text-white rounded px-2.5 py-1 focus:outline-none">
-                                <option value="15">15m</option>
-                                <option value="60" selected>1h</option>
-                                <option value="240">4h</option>
-                                <option value="D">1D</option>
-                            </select>
-                        </div>
-                        <div id="chartLegend" class="flex items-center gap-3 text-[11px] text-slate-400">
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span> Вход</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span> SL</span>
-                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> TP</span>
-                        </div>
-                    </div>
-                    <div id="candlestickChartContainer" class="w-full h-72 sm:h-80 rounded-lg overflow-hidden bg-slate-950"></div>
-                </div>
-
-                <!-- Equity Curve Chart -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow">
-                    <div class="flex items-center justify-between">
-                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Кривая капитала (Equity)</h3>
-                        <button onclick="loadEquityChart()" class="text-xs text-indigo-400 hover:text-indigo-300">↻</button>
-                    </div>
-                    <div id="equityChartContainer" class="w-full h-72 sm:h-80 rounded-lg overflow-hidden bg-slate-950"></div>
-                </div>
-            </div>
-
-            <!-- Analytics & Portfolio Risk Summary (v0.3.0) -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <!-- 04 / CHARTS: CANDLESTICK & EQUITY CURVE -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <div class="flex items-center gap-2">
-                        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Аналитика и Риск-Режим</h2>
-                        <span id="degradationBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">NO DATA</span>
+                        <span class="text-cream font-bold">04</span>
+                        <span class="text-vermilion">/</span>
+                        <span>ГРАФИКИ И КРИВАЯ КАПИТАЛА</span>
                     </div>
-                    <div id="regimeSummaryText" class="text-xs font-mono text-slate-400">Режим рынка: --</div>
+                    <span class="font-accent text-sm normal-case tracking-normal text-vermilion hidden sm:inline">динамика.</span>
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-                        <div class="text-slate-400 text-[10px] uppercase">Сделки / WR</div>
-                        <div id="anTradesWr" class="font-mono font-bold text-white mt-0.5">0 (0%)</div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+                    <!-- Candlestick Chart -->
+                    <div class="lg:col-span-2 swiss-panel crop-marks p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-obsidian-line pb-3">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-cream">Свечи</h3>
+                                <select id="chartSymbolSelect" onchange="loadCandleChart()" class="swiss-select bg-obsidian border border-obsidian-line hover:border-cream/50 text-xs text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion">
+                                    {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
+                                    <option value="{{ sym }}">{{ sym }}</option>
+                                    {% endfor %}
+                                </select>
+                                <select id="chartIntervalSelect" onchange="loadCandleChart()" class="swiss-select bg-obsidian border border-obsidian-line hover:border-cream/50 text-xs text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion">
+                                    <option value="15">15m</option>
+                                    <option value="60" selected>1h</option>
+                                    <option value="240">4h</option>
+                                    <option value="D">1D</option>
+                                </select>
+                            </div>
+                            <div id="chartLegend" class="flex items-center gap-3 text-[10px] uppercase tracking-[0.1em] text-cream-muted">
+                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-cream"></span> Вход</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-vermilion"></span> SL</span>
+                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-signal-up"></span> TP</span>
+                            </div>
+                        </div>
+                        <div id="candlestickChartContainer" class="w-full h-72 sm:h-80 overflow-hidden bg-obsidian border border-obsidian-line/60"></div>
                     </div>
-                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-                        <div class="text-slate-400 text-[10px] uppercase">Profit Factor</div>
-                        <div id="anPf" class="font-mono font-bold text-slate-200 mt-0.5">0.00</div>
-                    </div>
-                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-                        <div class="text-slate-400 text-[10px] uppercase">Net PnL (USDT)</div>
-                        <div id="anNetPnl" class="font-mono font-bold text-slate-200 mt-0.5">0.00 $</div>
-                    </div>
-                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-                        <div class="text-slate-400 text-[10px] uppercase">Fees / Funding</div>
-                        <div id="anFees" class="font-mono font-bold text-slate-300 mt-0.5">0.00 / 0.00 $</div>
-                    </div>
-                    <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-                        <div class="text-slate-400 text-[10px] uppercase">MaxDD (SQLite)</div>
-                        <div id="anMaxDd" class="font-mono font-bold text-rose-400 mt-0.5">0.0%</div>
+
+                    <!-- Equity Curve Chart (Vermilion Curve Motif) -->
+                    <div class="swiss-panel crop-marks p-4 space-y-3 flex flex-col">
+                        <div class="flex items-center justify-between border-b border-obsidian-line pb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 bg-vermilion"></span>
+                                <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-vermilion">EQUITY CURVE</h3>
+                            </div>
+                            <button onclick="loadEquityChart()" class="text-xs text-cream-muted hover:text-vermilion transition px-1.5 py-0.5 border border-obsidian-line hover:border-vermilion">↻</button>
+                        </div>
+                        <div id="equityChartContainer" class="w-full h-72 sm:h-80 overflow-hidden bg-obsidian border border-obsidian-line/60"></div>
+                        <div class="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-cream-dim pt-1">
+                            <span>РЕАЛИЗ. КАПИТАЛ</span>
+                            <span>SQLITE • LOGS</span>
+                        </div>
                     </div>
                 </div>
-                <div id="anBySymbolWrap" class="flex flex-wrap gap-2 text-[11px] font-mono"></div>
             </div>
 
-            <!-- Recent Trades Log -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow">
-                <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">
-                        Последние сделки (SQLite / Логи)
-                    </h2>
-                    <span class="text-xs text-slate-500">Лимит: 60</span>
+            <!-- 05 / ANALYTICS & MARKET REGIME PIPELINE (Vermilion Signature Banner) -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">05</span>
+                        <span class="text-vermilion">/</span>
+                        <span>АНАЛИТИКА И РЕЖИМ РЫНКА</span>
+                    </div>
+                    <span id="degradationBadge" class="text-[10px] px-2 py-0.5 bg-obsidian-panel text-cream-muted border border-obsidian-line uppercase tracking-widest">NO DATA</span>
                 </div>
-                <div class="overflow-x-auto max-h-80 overflow-y-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-950/60 text-slate-400 uppercase text-[10px] border-b border-slate-800 sticky top-0">
-                            <tr>
-                                <th class="px-3 py-2 font-semibold">Время</th>
-                                <th class="px-3 py-2 font-semibold">Пара</th>
-                                <th class="px-3 py-2 font-semibold">Событие</th>
-                                <th class="px-3 py-2 font-semibold">Цена</th>
-                                <th class="px-3 py-2 font-semibold">PnL</th>
-                                <th class="px-3 py-2 font-semibold">Детали</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tradesTableBody" class="divide-y divide-slate-800/40">
-                            <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">Загрузка логов...</td></tr>
-                        </tbody>
-                    </table>
+
+                <!-- Signature Vermilion Pipeline Strip (mirrors reference ПАЙПЛАЙН banner) -->
+                <div class="bg-vermilion text-obsidian p-4 sm:px-5 sm:py-4 border border-vermilion flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-obsidian/80">
+                        <span>РЕЖИМ РЫНКА / PIPELINE :</span>
+                        <span class="hidden sm:inline">BTC FILTER • FUNDING • VOLATILITY</span>
+                    </div>
+                    <div id="regimeSummaryText" class="font-impact text-lg sm:text-2xl font-bold uppercase tracking-wide text-cream leading-snug">
+                        Режим рынка: --
+                    </div>
+                </div>
+
+                <!-- Analytics Metrics Grid -->
+                <div class="swiss-panel p-4 space-y-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                        <div class="bg-obsidian border border-obsidian-line p-3">
+                            <div class="text-cream-dim text-[10px] uppercase tracking-[0.12em]">Сделки / WR</div>
+                            <div id="anTradesWr" class="font-impact text-xl text-cream mt-1">0 (0%)</div>
+                        </div>
+                        <div class="bg-obsidian border border-obsidian-line p-3">
+                            <div class="text-cream-dim text-[10px] uppercase tracking-[0.12em]">Profit Factor</div>
+                            <div id="anPf" class="font-impact text-xl text-cream mt-1">0.00</div>
+                        </div>
+                        <div class="bg-obsidian border border-obsidian-line p-3">
+                            <div class="text-cream-dim text-[10px] uppercase tracking-[0.12em]">Net PnL (USDT)</div>
+                            <div id="anNetPnl" class="font-impact text-xl text-cream mt-1">0.00 $</div>
+                        </div>
+                        <div class="bg-obsidian border border-obsidian-line p-3">
+                            <div class="text-cream-dim text-[10px] uppercase tracking-[0.12em]">Fees / Funding</div>
+                            <div id="anFees" class="font-mono font-bold text-sm text-cream-muted mt-2 tabular-nums">0.00 / 0.00 $</div>
+                        </div>
+                        <div class="bg-obsidian border border-obsidian-line p-3">
+                            <div class="text-cream-dim text-[10px] uppercase tracking-[0.12em]">MaxDD (SQLite)</div>
+                            <div id="anMaxDd" class="font-impact text-xl text-vermilion mt-1">0.0%</div>
+                        </div>
+                    </div>
+                    <div id="anBySymbolWrap" class="flex flex-wrap gap-2 text-[11px] font-mono"></div>
+                </div>
+            </div>
+
+            <!-- 06 / RECENT TRADES LOG -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">06</span>
+                        <span class="text-vermilion">/</span>
+                        <span>ЖУРНАЛ СДЕЛОК (SQLITE / ЛОГИ)</span>
+                    </div>
+                    <span class="text-[10px] text-cream-dim uppercase tracking-widest">ЛИМИТ: 60</span>
+                </div>
+
+                <div class="swiss-panel overflow-hidden">
+                    <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2.5 font-semibold">Время</th>
+                                    <th class="px-3 py-2.5 font-semibold">Пара</th>
+                                    <th class="px-3 py-2.5 font-semibold">Событие</th>
+                                    <th class="px-3 py-2.5 font-semibold">Цена</th>
+                                    <th class="px-3 py-2.5 font-semibold">PnL</th>
+                                    <th class="px-3 py-2.5 font-semibold">Детали</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tradesTableBody" class="divide-y divide-obsidian-line/60">
+                                <tr><td colspan="6" class="px-3 py-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]">Загрузка логов...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
         </section>
 
         <!-- ======================= TAB: BACKTEST ======================= -->
-        <section id="tabBacktest" class="space-y-6 hidden">
+        <section id="tabBacktest" class="space-y-7 hidden">
 
-            <!-- Backtest Setup Card -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow space-y-4">
-                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <h2 class="text-base font-bold text-white flex items-center gap-2">
-                        <span>🧪 Симулятор бэктестинга стратегии</span>
-                    </h2>
-                    <span class="text-xs text-slate-400">Параметры из config.py</span>
+            <!-- 01 / BACKTEST SETUP -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">01</span>
+                        <span class="text-vermilion">/</span>
+                        <span>СИМУЛЯТОР БЭКТЕСТИНГА</span>
+                    </div>
+                    <span class="font-accent text-sm normal-case tracking-normal text-vermilion">история.</span>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                            Торговая пара
-                        </label>
-                        <select id="btSymbol" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-                            <option value="ALL">Вся корзина (ALL)</option>
-                            {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
-                            <option value="{{ sym }}">{{ sym }}</option>
-                            {% endfor %}
-                        </select>
+                <div class="swiss-panel crop-marks p-5 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-obsidian-line pb-3">
+                        <h2 class="font-impact text-xl sm:text-2xl uppercase tracking-wide text-cream">
+                            ТЕСТ СТРАТЕГИИ ПО ИСТОРИИ
+                        </h2>
+                        <span class="text-[10px] uppercase tracking-[0.12em] text-cream-muted border border-obsidian-line px-2 py-1">ПАРАМЕТРЫ ИЗ CONFIG.PY</span>
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                            Период тестирования (дней)
-                        </label>
-                        <input type="number" id="btDays" value="90" min="5" max="365" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-cream-muted uppercase tracking-[0.14em] mb-1.5">
+                                Торговая пара
+                            </label>
+                            <select id="btSymbol" class="swiss-select w-full bg-obsidian border border-obsidian-line hover:border-cream/50 px-3 py-2.5 text-xs text-cream focus:outline-none focus:border-vermilion">
+                                <option value="ALL">Вся корзина (ALL)</option>
+                                {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
+                                <option value="{{ sym }}">{{ sym }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
 
-                    <div class="flex items-end">
-                        <button id="runBacktestBtn" onclick="runBacktest()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 font-bold rounded-lg text-sm text-white transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30">
-                            <span id="btSpinner" class="hidden animate-spin">⏳</span>
-                            <span>Запустить бэктест</span>
-                        </button>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-cream-muted uppercase tracking-[0.14em] mb-1.5">
+                                Период тестирования (дней)
+                            </label>
+                            <input type="number" id="btDays" value="90" min="5" max="365" class="w-full bg-obsidian border border-obsidian-line hover:border-cream/50 px-3 py-2.5 text-xs text-cream focus:outline-none focus:border-vermilion tabular-nums">
+                        </div>
+
+                        <div class="flex items-end">
+                            <button id="runBacktestBtn" onclick="runBacktest()" class="w-full py-2.5 px-4 bg-vermilion hover:bg-vermilion-dark font-bold uppercase tracking-[0.12em] text-xs text-cream transition flex items-center justify-center gap-2 border border-vermilion">
+                                <span id="btSpinner" class="hidden animate-spin">◌</span>
+                                <span>Запустить бэктест</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Backtest Results Card -->
+            <!-- 02 / BACKTEST RESULTS -->
             <div id="btResultsCard" class="hidden space-y-6">
+                <div class="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <span class="text-cream font-bold">02</span>
+                    <span class="text-vermilion">/</span>
+                    <span>РЕЗУЛЬТАТЫ СИМУЛЯЦИИ</span>
+                </div>
+
                 <!-- Summary Metrics -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Итоговый PnL</div>
-                        <div id="btResPnl" class="text-lg sm:text-xl font-bold mt-1">--</div>
+                    <div class="swiss-panel-cream p-3.5 text-center">
+                        <div class="text-[10px] text-obsidian/70 font-bold uppercase tracking-[0.12em]">Итоговый PnL</div>
+                        <div id="btResPnl" class="font-impact text-2xl font-bold mt-1 text-obsidian">--</div>
                     </div>
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Win Rate</div>
-                        <div id="btResWinRate" class="text-lg sm:text-xl font-bold mt-1 text-white">--</div>
+                    <div class="swiss-panel p-3.5 text-center">
+                        <div class="text-[10px] text-cream-muted font-medium uppercase tracking-[0.12em]">Win Rate</div>
+                        <div id="btResWinRate" class="font-impact text-2xl font-bold mt-1 text-cream">--</div>
                     </div>
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Profit Factor</div>
-                        <div id="btResPF" class="text-lg sm:text-xl font-bold mt-1 text-white">--</div>
+                    <div class="swiss-panel p-3.5 text-center">
+                        <div class="text-[10px] text-cream-muted font-medium uppercase tracking-[0.12em]">Profit Factor</div>
+                        <div id="btResPF" class="font-impact text-2xl font-bold mt-1 text-cream">--</div>
                     </div>
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Макс. просадка</div>
-                        <div id="btResMaxDD" class="text-lg sm:text-xl font-bold mt-1 text-rose-400">--</div>
+                    <div class="swiss-panel p-3.5 text-center">
+                        <div class="text-[10px] text-cream-muted font-medium uppercase tracking-[0.12em]">Макс. просадка</div>
+                        <div id="btResMaxDD" class="font-impact text-2xl font-bold mt-1 text-vermilion">--</div>
                     </div>
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Коэфф. Шарпа</div>
-                        <div id="btResSharpe" class="text-lg sm:text-xl font-bold mt-1 text-white">--</div>
+                    <div class="swiss-panel p-3.5 text-center">
+                        <div class="text-[10px] text-cream-muted font-medium uppercase tracking-[0.12em]">Коэфф. Шарпа</div>
+                        <div id="btResSharpe" class="font-impact text-2xl font-bold mt-1 text-cream">--</div>
                     </div>
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 text-center">
-                        <div class="text-xs text-slate-400 font-medium uppercase">Всего сделок</div>
-                        <div id="btResTrades" class="text-lg sm:text-xl font-bold mt-1 text-white">0</div>
+                    <div class="swiss-panel p-3.5 text-center">
+                        <div class="text-[10px] text-cream-muted font-medium uppercase tracking-[0.12em]">Всего сделок</div>
+                        <div id="btResTrades" class="font-impact text-2xl font-bold mt-1 text-cream">0</div>
                     </div>
                 </div>
 
                 <!-- Backtest Trades Table -->
-                <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow">
-                    <div class="px-4 py-3 border-b border-slate-800">
-                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Сводка по сделкам</h3>
+                <div class="swiss-panel overflow-hidden">
+                    <div class="px-4 py-3 border-b border-obsidian-line flex items-center justify-between">
+                        <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-cream">Сводка по сделкам</h3>
+                        <span class="text-[10px] uppercase tracking-widest text-cream-dim">BACKTEST LOG</span>
                     </div>
                     <div class="overflow-x-auto max-h-96 overflow-y-auto">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-950/60 text-slate-400 uppercase border-b border-slate-800 sticky top-0">
+                            <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line sticky top-0">
                                 <tr>
-                                    <th class="px-3 py-2 font-semibold">Пара</th>
-                                    <th class="px-3 py-2 font-semibold">Тип</th>
-                                    <th class="px-3 py-2 font-semibold">Вход</th>
-                                    <th class="px-3 py-2 font-semibold">Выход</th>
-                                    <th class="px-3 py-2 font-semibold">PnL %</th>
-                                    <th class="px-3 py-2 font-semibold">Причина</th>
-                                    <th class="px-3 py-2 font-semibold">Дата</th>
+                                    <th class="px-3 py-2.5 font-semibold">Пара</th>
+                                    <th class="px-3 py-2.5 font-semibold">Тип</th>
+                                    <th class="px-3 py-2.5 font-semibold">Вход</th>
+                                    <th class="px-3 py-2.5 font-semibold">Выход</th>
+                                    <th class="px-3 py-2.5 font-semibold">PnL %</th>
+                                    <th class="px-3 py-2.5 font-semibold">Причина</th>
+                                    <th class="px-3 py-2.5 font-semibold">Дата</th>
                                 </tr>
                             </thead>
-                            <tbody id="btTradesTableBody" class="divide-y divide-slate-800/40"></tbody>
+                            <tbody id="btTradesTableBody" class="divide-y divide-obsidian-line/60"></tbody>
                         </table>
                     </div>
                 </div>
@@ -366,19 +699,30 @@
 
     </main>
 
+    <!-- Footer Strip -->
+    <footer class="border-t border-obsidian-line px-4 py-3 sm:px-8 mt-4">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em] text-cream-dim">
+            <span>BYBIT BOT v0.3.0 • SWISS / BAUHAUS EDITION</span>
+            <span>#121211 OBSIDIAN • #E6E3DA CREAM • #EA3D24 VERMILION</span>
+        </div>
+    </footer>
+
     <!-- Modal: Panic Confirmation -->
-    <div id="panicModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-rose-600/50 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div class="text-rose-500 text-3xl">⚠️</div>
-            <h3 class="text-lg font-bold text-white">Экстренное закрытие всех позиций?</h3>
-            <p class="text-xs text-slate-400">
+    <div id="panicModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-obsidian-panel border border-vermilion crop-marks max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-obsidian-line pb-3">
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-vermilion">EMERGENCY OVERRIDE</span>
+                <span class="w-2.5 h-2.5 bg-vermilion"></span>
+            </div>
+            <h3 class="font-impact text-2xl uppercase tracking-wide text-cream">Экстренное закрытие всех позиций?</h3>
+            <p class="text-xs text-cream-muted leading-relaxed">
                 Будут отправлены маркет-ордера на немедленное закрытие всех активных позиций по всем парам и отменены все связанные лимитные и стоп-ордера.
             </p>
-            <div class="flex items-center justify-end space-x-3 pt-2">
-                <button onclick="closePanicModal()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button onclick="closePanicModal()" class="px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] bg-obsidian border border-obsidian-line text-cream-muted hover:text-cream hover:border-cream transition">
                     Отмена
                 </button>
-                <button onclick="executePanic()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white shadow">
+                <button onclick="executePanic()" class="px-4 py-2 text-xs font-bold uppercase tracking-[0.1em] bg-vermilion hover:bg-vermilion-dark text-cream transition">
                     Подтвердить и закрыть всё
                 </button>
             </div>
@@ -386,33 +730,37 @@
     </div>
 
     <!-- Modal: Mode Change Confirmation with Password Protection -->
-    <div id="modeModal" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 class="text-lg font-bold text-white">Переключение торгового режима</h3>
-            <p class="text-xs text-slate-400">
-                Выберите желаемый режим торговли. Внимание: режим <span class="text-rose-400 font-bold">LIVE</span> торгует на реальные средства!
+    <div id="modeModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-obsidian-panel border border-cream/35 crop-marks max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-obsidian-line pb-3">
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-cream-muted">EXECUTION MODE</span>
+                <span class="font-accent text-xs text-vermilion">режим.</span>
+            </div>
+            <h3 class="font-impact text-2xl uppercase tracking-wide text-cream">Переключение торгового режима</h3>
+            <p class="text-xs text-cream-muted leading-relaxed">
+                Выберите желаемый режим торговли. Внимание: режим <span class="text-vermilion font-bold">LIVE</span> торгует на реальные средства!
             </p>
-            <div id="modeButtonsRow" class="flex items-center space-x-3">
-                <button onclick="setTradingMode('DEMO')" class="flex-1 py-3 px-4 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 font-bold text-sm hover:bg-amber-500/30">
+            <div id="modeButtonsRow" class="flex items-center gap-3">
+                <button onclick="setTradingMode('DEMO')" class="flex-1 py-3 px-4 bg-signal-warn/15 border border-signal-warn/60 text-signal-warn font-bold uppercase tracking-[0.12em] text-xs hover:bg-signal-warn hover:text-obsidian transition">
                     DEMO
                 </button>
-                <button onclick="showLiveConfirmation()" class="flex-1 py-3 px-4 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-300 font-bold text-sm hover:bg-rose-500/30">
+                <button onclick="showLiveConfirmation()" class="flex-1 py-3 px-4 bg-vermilion/15 border border-vermilion/70 text-vermilion font-bold uppercase tracking-[0.12em] text-xs hover:bg-vermilion hover:text-cream transition">
                     LIVE (Боевой)
                 </button>
             </div>
 
             <!-- Password field for LIVE confirmation -->
-            <div id="livePasswordSection" class="hidden space-y-3 border-t border-slate-800 pt-3">
-                <div class="text-xs text-rose-400 font-semibold">⚠️ Введите пароль дашборда для перехода в LIVE:</div>
-                <input type="password" id="livePasswordInput" placeholder="Пароль дашборда" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs focus:outline-none focus:border-rose-500" />
-                <div class="flex items-center justify-end space-x-2">
-                    <button onclick="hideLiveConfirmation()" class="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Отмена</button>
-                    <button onclick="confirmLiveMode()" class="px-4 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-lg shadow">Активировать LIVE</button>
+            <div id="livePasswordSection" class="hidden space-y-3 border-t border-obsidian-line pt-3">
+                <div class="text-xs text-vermilion font-semibold">Введите пароль дашборда для перехода в LIVE:</div>
+                <input type="password" id="livePasswordInput" placeholder="Пароль дашборда" class="w-full px-3 py-2 bg-obsidian border border-obsidian-line text-cream text-xs focus:outline-none focus:border-vermilion" />
+                <div class="flex items-center justify-end gap-2">
+                    <button onclick="hideLiveConfirmation()" class="px-3 py-1.5 text-xs uppercase tracking-wider text-cream-muted hover:text-cream">Отмена</button>
+                    <button onclick="confirmLiveMode()" class="px-4 py-1.5 bg-vermilion hover:bg-vermilion-dark text-cream font-bold uppercase tracking-[0.1em] text-xs">Активировать LIVE</button>
                 </div>
             </div>
 
             <div class="text-right pt-2" id="modeModalCloseBtn">
-                <button onclick="closeModeModal()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-slate-400 hover:bg-slate-700">
+                <button onclick="closeModeModal()" class="px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] bg-obsidian border border-obsidian-line text-cream-muted hover:text-cream hover:border-cream transition">
                     Закрыть
                 </button>
             </div>
@@ -437,18 +785,25 @@
             if (tab === "overview") {
                 overview.classList.remove("hidden");
                 backtest.classList.add("hidden");
-                btnOver.className = "px-3 py-1.5 rounded-md font-medium transition bg-indigo-600 text-white shadow";
-                btnBack.className = "px-3 py-1.5 rounded-md font-medium transition text-slate-400 hover:text-white";
-                // Resize charts if needed
+                btnOver.className = "px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
+                btnBack.className = "px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
                 setTimeout(() => {
-                    if (candleChart) candleChart.timeScale().fitContent();
-                    if (equityChart) equityChart.timeScale().fitContent();
+                    const candleContainer = document.getElementById("candlestickChartContainer");
+                    const equityContainer = document.getElementById("equityChartContainer");
+                    if (candleChart && candleContainer) {
+                        candleChart.applyOptions({ width: candleContainer.clientWidth });
+                        candleChart.timeScale().fitContent();
+                    }
+                    if (equityChart && equityContainer) {
+                        equityChart.applyOptions({ width: equityContainer.clientWidth });
+                        equityChart.timeScale().fitContent();
+                    }
                 }, 100);
             } else {
                 overview.classList.add("hidden");
                 backtest.classList.remove("hidden");
-                btnBack.className = "px-3 py-1.5 rounded-md font-medium transition bg-indigo-600 text-white shadow";
-                btnOver.className = "px-3 py-1.5 rounded-md font-medium transition text-slate-400 hover:text-white";
+                btnBack.className = "px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
+                btnOver.className = "px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
             }
         }
 
@@ -493,11 +848,11 @@
 
             // 1. Mode Badge
             const modeBadge = document.getElementById("modeBadge");
-            modeBadge.innerText = data.mode;
+            modeBadge.textContent = data.mode;
             if (data.mode === "LIVE") {
-                modeBadge.className = "text-xs font-semibold px-2.5 py-1 rounded border uppercase tracking-wider bg-rose-500/20 text-rose-300 border-rose-500/40";
+                modeBadge.className = "text-[10px] font-bold px-2 py-0.5 border uppercase tracking-[0.14em] bg-vermilion text-cream border-vermilion";
             } else {
-                modeBadge.className = "text-xs font-semibold px-2.5 py-1 rounded border uppercase tracking-wider bg-amber-500/20 text-amber-300 border-amber-500/40";
+                modeBadge.className = "text-[10px] font-bold px-2 py-0.5 border uppercase tracking-[0.14em] bg-signal-warn/15 text-signal-warn border-signal-warn/50";
             }
 
             // 2. Pause & Status State
@@ -506,50 +861,55 @@
             const dot = document.getElementById("statusDot");
 
             if (data.is_paused) {
-                stateText.innerText = "ПАУЗА";
-                stateText.className = "text-sm font-semibold text-amber-400";
-                pauseBtn.className = "px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 shadow";
+                stateText.textContent = "ПАУЗА";
+                stateText.className = "text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-signal-warn";
+                pauseBtn.className = "px-3.5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.1em] bg-signal-up text-obsidian hover:opacity-90 transition inline-flex items-center gap-1.5";
                 pauseBtn.textContent = "▶ Возобновить";
-                dot.className = "w-3 h-3 rounded-full bg-amber-500";
+                dot.className = "w-2.5 h-2.5 bg-signal-warn shrink-0";
             } else {
-                stateText.innerText = "АКТИВЕН";
-                stateText.className = "text-sm font-semibold text-emerald-400";
-                pauseBtn.className = "px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition flex items-center gap-1.5 shadow";
+                stateText.textContent = "АКТИВЕН";
+                stateText.className = "text-xs sm:text-sm font-bold uppercase tracking-[0.14em] text-signal-up";
+                pauseBtn.className = "px-3.5 py-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.1em] bg-signal-warn text-obsidian hover:opacity-90 transition inline-flex items-center gap-1.5";
                 pauseBtn.textContent = "⏸ Пауза";
-                dot.className = "w-3 h-3 rounded-full bg-emerald-500 pulse-dot";
+                dot.className = "w-2.5 h-2.5 bg-signal-up pulse-dot shrink-0";
             }
 
             // 3. Balance & Equity
-            document.getElementById("walletBalance").innerText = data.balance.toFixed(2) + " USDT";
-            document.getElementById("equityBalance").innerText = "Equity: " + data.equity.toFixed(2) + " USDT";
+            const balVal = Number(data.balance || 0);
+            const eqVal = Number(data.equity || 0);
+            document.getElementById("walletBalance").textContent = balVal.toFixed(2) + " USDT";
+            document.getElementById("equityBalance").textContent = "Equity: " + eqVal.toFixed(2) + " USDT";
 
             // 4. Unrealized PnL
             const uPnl = document.getElementById("unrealizedPnl");
             const uPnlPct = document.getElementById("unrealizedPnlPct");
-            const sign = data.unrealized_pnl >= 0 ? "+" : "";
-            uPnl.innerText = sign + data.unrealized_pnl.toFixed(2) + " $";
-            uPnlPct.innerText = sign + data.unrealized_pnl_pct.toFixed(2) + " %";
+            const upVal = Number(data.unrealized_pnl || 0);
+            const upPctVal = Number(data.unrealized_pnl_pct || 0);
+            const sign = upVal >= 0 ? "+" : "";
+            uPnl.textContent = sign + upVal.toFixed(2) + " $";
+            uPnlPct.textContent = sign + upPctVal.toFixed(2) + " %";
 
-            if (data.unrealized_pnl > 0) {
-                uPnl.className = "text-xl sm:text-2xl font-bold text-emerald-400 mt-1";
-                uPnlPct.className = "text-xs text-emerald-400 mt-0.5";
-            } else if (data.unrealized_pnl < 0) {
-                uPnl.className = "text-xl sm:text-2xl font-bold text-rose-400 mt-1";
-                uPnlPct.className = "text-xs text-rose-400 mt-0.5";
+            if (upVal > 0) {
+                uPnl.className = "font-impact text-2xl sm:text-3xl font-bold leading-none text-signal-up mt-1 truncate";
+                uPnlPct.className = "text-xs text-signal-up mt-2 tabular-nums";
+            } else if (upVal < 0) {
+                uPnl.className = "font-impact text-2xl sm:text-3xl font-bold leading-none text-vermilion mt-1 truncate";
+                uPnlPct.className = "text-xs text-vermilion mt-2 tabular-nums";
             } else {
-                uPnl.className = "text-xl sm:text-2xl font-bold text-slate-300 mt-1";
-                uPnlPct.className = "text-xs text-slate-400 mt-0.5";
+                uPnl.className = "font-impact text-2xl sm:text-3xl font-bold leading-none text-cream mt-1 truncate";
+                uPnlPct.className = "text-xs text-cream-muted mt-2 tabular-nums";
             }
 
             // 5. Daily PnL & Circuit Breaker
             const dPnl = document.getElementById("dailyPnl");
-            const dSign = data.daily_pnl >= 0 ? "+" : "";
-            dPnl.innerText = dSign + data.daily_pnl.toFixed(2) + " $";
-            dPnl.className = "text-xl sm:text-2xl font-bold mt-1 " + (data.daily_pnl >= 0 ? "text-emerald-400" : "text-rose-400");
+            const dpVal = Number(data.daily_pnl || 0);
+            const dSign = dpVal >= 0 ? "+" : "";
+            dPnl.textContent = dSign + dpVal.toFixed(2) + " $";
+            dPnl.className = "font-impact text-2xl sm:text-3xl font-bold leading-none mt-1 truncate " + (dpVal > 0 ? "text-signal-up" : (dpVal < 0 ? "text-vermilion" : "text-cream"));
 
             const cbStatus = document.getElementById("circuitBreakerStatus");
-            cbStatus.innerText = "Защита: " + (data.circuit_breaker ? "АКТИВНА (Стоп)" : "Спящий");
-            cbStatus.className = "text-xs mt-0.5 " + (data.circuit_breaker ? "text-rose-400 font-bold" : "text-emerald-400");
+            cbStatus.textContent = "Защита: " + (data.circuit_breaker ? "АКТИВНА (Стоп)" : "Спящий");
+            cbStatus.className = "text-[11px] mt-2 " + (data.circuit_breaker ? "text-vermilion font-bold" : "text-signal-up");
 
             const peakEl = document.getElementById("peakDrawdownStatus");
             if (peakEl) {
@@ -557,20 +917,25 @@
                 const rScale = Number(data.risk_scale ?? 1.0);
                 const ddPause = Boolean(data.drawdown_pause);
                 peakEl.textContent = `Peak DD: ${pdd.toFixed(1)}% | x${rScale.toFixed(2)}${ddPause ? " (DD PAUSE)" : ""}`;
-                peakEl.className = "text-[11px] mt-0.5 " + (ddPause ? "text-rose-400 font-semibold" : (rScale < 1.0 ? "text-amber-400" : "text-slate-500"));
+                peakEl.className = "text-[10px] mt-0.5 tabular-nums " + (ddPause ? "text-vermilion font-semibold" : (rScale < 1.0 ? "text-signal-warn" : "text-cream-dim"));
             }
 
-            // 6. Positions Count & Dynamic Symbols List
-            document.getElementById("activePosCount").innerText = `${data.open_positions_count} / ${data.max_positions}`;
-            document.getElementById("posCountBadge").innerText = data.open_positions_count;
-            document.getElementById("strategyInfo").innerText = `${data.strategy} (x${data.leverage})`;
+            // 6. Positions Count, Heat Bar & Dynamic Symbols List
+            document.getElementById("activePosCount").textContent = `${data.open_positions_count} / ${data.max_positions}`;
+            document.getElementById("posCountBadge").textContent = data.open_positions_count;
+            document.getElementById("strategyInfo").textContent = `${data.strategy} (x${data.leverage})`;
 
             const heatEl = document.getElementById("heatStatus");
+            const heatFill = document.getElementById("heatBarFill");
+            const hPct = Number(data.portfolio_heat_pct || 0);
+            const hMax = Math.max(0.1, Number(data.max_portfolio_heat_pct || 3.5));
             if (heatEl) {
-                const hPct = Number(data.portfolio_heat_pct || 0);
-                const hMax = Number(data.max_portfolio_heat_pct || 3.5);
                 heatEl.textContent = `Heat: ${hPct.toFixed(2)}% / ${hMax.toFixed(1)}%`;
-                heatEl.className = "text-[11px] mt-0.5 " + (hPct >= hMax * 0.9 ? "text-amber-400" : "text-slate-500");
+                heatEl.className = "text-[10px] mt-1 tabular-nums " + (hPct >= hMax * 0.9 ? "text-vermilion font-bold" : "text-cream-muted");
+            }
+            if (heatFill) {
+                const fillPct = Math.min(100, Math.max(0, (hPct / hMax) * 100));
+                heatFill.style.width = `${fillPct.toFixed(1)}%`;
             }
 
             const shBadge = document.getElementById("shadowBadge");
@@ -591,13 +956,13 @@
                 if (rs.btc_close) parts.push(`BTC ${Number(rs.btc_close).toFixed(0)}`);
                 if (rs.trend && rs.trend !== "unknown") parts.push(String(rs.trend).toUpperCase());
                 if (rs.rsi !== undefined && rs.rsi !== null) parts.push(`RSI ${Number(rs.rsi).toFixed(0)}`);
-                if (rs.realized_vol !== undefined && rs.realized_vol !== null) parts.push(`Vol ${Number(rs.realized_vol).toFixed(0)}%`);
+                if (rs.realized_vol !== undefined && rs.realized_vol !== null) parts.push(`VOL ${Number(rs.realized_vol).toFixed(0)}%`);
                 if (rs.funding_zscore !== undefined && rs.funding_zscore !== null) parts.push(`FZ ${Number(rs.funding_zscore).toFixed(2)}`);
                 if (rs.oi_change_pct !== undefined && rs.oi_change_pct !== null) parts.push(`OI ${Number(rs.oi_change_pct).toFixed(1)}%`);
                 if (rs.long_allowed !== undefined && rs.long_allowed !== null) parts.push(rs.long_allowed ? "L:OK" : "L:BLK");
                 if (rs.short_allowed !== undefined && rs.short_allowed !== null) parts.push(rs.short_allowed ? "S:OK" : "S:BLK");
-                if (data.shadow_status && !data.shadow_mode) parts.push(`Shadow Eq: ${Number(data.shadow_status.equity || 0).toFixed(2)}$`);
-                regEl.textContent = parts.length > 0 ? parts.join(" | ") : "Режим рынка: --";
+                if (data.shadow_status && !data.shadow_mode) parts.push(`SHADOW ${Number(data.shadow_status.equity || 0).toFixed(2)}$`);
+                regEl.textContent = parts.length > 0 ? parts.join("  →  ") : "ОЖИДАНИЕ ДАННЫХ РЕЖИМА РЫНКА";
             }
 
             if (Array.isArray(data.symbols) && data.symbols.length > 0) {
@@ -660,7 +1025,7 @@
                 const tr = document.createElement("tr");
                 const td = document.createElement("td");
                 td.colSpan = 7;
-                td.className = "px-4 py-8 text-center text-slate-500";
+                td.className = "px-4 py-8 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
                 td.textContent = "Нет открытых позиций";
                 tr.appendChild(td);
                 tbody.appendChild(tr);
@@ -669,47 +1034,48 @@
 
             for (const p of positions) {
                 const tr = document.createElement("tr");
-                tr.className = "hover:bg-slate-850/60 transition";
+                tr.className = "hover:bg-cream/[0.03] transition";
 
-                tr.appendChild(_makeCell(String(p.symbol || ""), "px-4 py-3 font-bold text-white"));
+                tr.appendChild(_makeCell(String(p.symbol || ""), "px-4 py-3 font-bold text-cream tracking-wider"));
 
                 const sideTd = document.createElement("td");
                 sideTd.className = "px-4 py-3";
                 const sideSpan = document.createElement("span");
                 const isLong = String(p.side || "").toLowerCase() === "buy" || String(p.side || "").toLowerCase() === "long";
                 sideSpan.className = isLong
-                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded font-bold uppercase text-[11px]"
-                    : "bg-rose-500/20 text-rose-400 border border-rose-500/40 px-2 py-0.5 rounded font-bold uppercase text-[11px]";
+                    ? "bg-signal-up/15 text-signal-up border border-signal-up/45 px-2 py-0.5 font-bold uppercase text-[10px] tracking-widest"
+                    : "bg-vermilion/15 text-vermilion border border-vermilion/55 px-2 py-0.5 font-bold uppercase text-[10px] tracking-widest";
                 sideSpan.textContent = isLong ? "LONG" : "SHORT";
                 sideTd.appendChild(sideSpan);
                 tr.appendChild(sideTd);
 
-                tr.appendChild(_makeCell(String(p.size ?? ""), "px-4 py-3 font-mono"));
+                tr.appendChild(_makeCell(String(p.size ?? ""), "px-4 py-3 font-mono tabular-nums text-cream"));
 
                 const pxTd = document.createElement("td");
-                pxTd.className = "px-4 py-3 font-mono";
+                pxTd.className = "px-4 py-3 font-mono tabular-nums";
                 const entryDiv = document.createElement("div");
+                entryDiv.className = "text-cream";
                 entryDiv.textContent = String(p.entry_price ?? "");
                 const markDiv = document.createElement("div");
-                markDiv.className = "text-[11px] text-slate-400";
+                markDiv.className = "text-[10px] text-cream-muted";
                 markDiv.textContent = `Mark: ${p.mark_price ?? ""}`;
                 pxTd.appendChild(entryDiv);
                 pxTd.appendChild(markDiv);
                 tr.appendChild(pxTd);
 
                 const slTpTd = document.createElement("td");
-                slTpTd.className = "px-4 py-3 font-mono text-xs";
+                slTpTd.className = "px-4 py-3 font-mono text-[11px] tabular-nums";
                 const slDiv = document.createElement("div");
-                slDiv.className = "text-rose-400";
+                slDiv.className = "text-vermilion";
                 slDiv.textContent = `SL: ${p.stop_loss || "--"}`;
                 if (p.breakeven) {
                     const beSpan = document.createElement("span");
-                    beSpan.className = "text-[10px] bg-slate-800 text-emerald-400 px-1.5 py-0.5 rounded ml-1";
+                    beSpan.className = "text-[9px] bg-signal-up/15 text-signal-up border border-signal-up/40 px-1 py-0.5 ml-1.5 uppercase";
                     beSpan.textContent = "Б/У";
                     slDiv.appendChild(beSpan);
                 }
                 const tpDiv = document.createElement("div");
-                tpDiv.className = "text-emerald-400";
+                tpDiv.className = "text-signal-up";
                 tpDiv.textContent = `TP: ${p.take_profit || "--"}`;
                 slTpTd.appendChild(slDiv);
                 slTpTd.appendChild(tpDiv);
@@ -718,13 +1084,13 @@
                 const pnlVal = Number(p.pnl || 0);
                 const pnlPctVal = Number(p.pnl_pct || 0);
                 const pnlSign = pnlVal >= 0 ? "+" : "";
-                const pnlColor = pnlVal >= 0 ? "text-emerald-400" : "text-rose-400";
+                const pnlColor = pnlVal >= 0 ? "text-signal-up" : "text-vermilion";
                 const pnlTd = document.createElement("td");
-                pnlTd.className = `px-4 py-3 font-mono font-bold ${pnlColor}`;
+                pnlTd.className = `px-4 py-3 font-mono font-bold tabular-nums ${pnlColor}`;
                 const pnlUsdDiv = document.createElement("div");
                 pnlUsdDiv.textContent = `${pnlSign}${pnlVal.toFixed(2)} $`;
                 const pnlPctDiv = document.createElement("div");
-                pnlPctDiv.className = "text-xs font-normal";
+                pnlPctDiv.className = "text-[11px] font-normal";
                 pnlPctDiv.textContent = `${pnlSign}${pnlPctVal.toFixed(2)} %`;
                 pnlTd.appendChild(pnlUsdDiv);
                 pnlTd.appendChild(pnlPctDiv);
@@ -733,7 +1099,7 @@
                 const actTd = document.createElement("td");
                 actTd.className = "px-4 py-3 text-right";
                 const closeBtn = document.createElement("button");
-                closeBtn.className = "px-3 py-1 bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 hover:border-transparent text-rose-300 hover:text-white rounded text-xs font-medium transition";
+                closeBtn.className = "px-3 py-1 bg-vermilion/15 hover:bg-vermilion border border-vermilion/60 text-vermilion hover:text-cream text-[10px] uppercase tracking-[0.1em] font-bold transition";
                 closeBtn.textContent = "Закрыть";
                 const symStr = String(p.symbol || "");
                 closeBtn.addEventListener("click", () => closeSinglePosition(symStr));
@@ -769,7 +1135,7 @@
                     const tr = document.createElement("tr");
                     const td = document.createElement("td");
                     td.colSpan = 6;
-                    td.className = "px-3 py-4 text-center text-slate-500";
+                    td.className = "px-3 py-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
                     td.textContent = "Сделок пока нет";
                     tr.appendChild(td);
                     tbody.appendChild(tr);
@@ -778,17 +1144,17 @@
 
                 for (const t of trades) {
                     const pnlVal = typeof t.pnl_pct === "number" ? t.pnl_pct : 0;
-                    const pnlColor = pnlVal > 0 ? "text-emerald-400" : (pnlVal < 0 ? "text-rose-400" : "text-slate-400");
+                    const pnlColor = pnlVal > 0 ? "text-signal-up" : (pnlVal < 0 ? "text-vermilion" : "text-cream-muted");
                     const pnlText = pnlVal !== 0 ? (pnlVal > 0 ? "+" : "") + pnlVal.toFixed(2) + "%" : (t.pnl || "--");
 
                     const tr = document.createElement("tr");
-                    tr.className = "hover:bg-slate-850/40";
-                    tr.appendChild(_makeCell(String(t.time || t.timestamp || "--"), "px-3 py-2 text-slate-400 font-mono"));
-                    tr.appendChild(_makeCell(String(t.symbol || "--"), "px-3 py-2 font-bold text-white"));
-                    tr.appendChild(_makeCell(String(t.event || t.action || "--"), "px-3 py-2"));
-                    tr.appendChild(_makeCell(String(t.price || "--"), "px-3 py-2 font-mono"));
-                    tr.appendChild(_makeCell(String(pnlText), `px-3 py-2 font-mono font-bold ${pnlColor}`));
-                    tr.appendChild(_makeCell(String(t.raw || t.details || ""), "px-3 py-2 text-slate-400 truncate max-w-xs"));
+                    tr.className = "hover:bg-cream/[0.03] transition";
+                    tr.appendChild(_makeCell(String(t.time || t.timestamp || "--"), "px-3 py-2 text-cream-muted font-mono tabular-nums whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.symbol || "--"), "px-3 py-2 font-bold text-cream whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.event || t.action || "--"), "px-3 py-2 text-cream/90 whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.price || "--"), "px-3 py-2 font-mono tabular-nums text-cream whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(pnlText), `px-3 py-2 font-mono font-bold tabular-nums whitespace-nowrap ${pnlColor}`));
+                    tr.appendChild(_makeCell(String(t.raw || t.details || ""), "px-3 py-2 text-cream-muted truncate max-w-xs"));
                     tbody.appendChild(tr);
                 }
             } catch (err) {
@@ -806,7 +1172,10 @@
                 ws = new WebSocket(wsUrl);
                 ws.onopen = () => {
                     const b = document.getElementById("wsStatusBadge");
-                    if (b) { b.innerText = "WS LIVE"; b.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"; }
+                    if (b) {
+                        b.textContent = "WS LIVE";
+                        b.className = "text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest hidden sm:inline-block";
+                    }
                 };
                 ws.onmessage = (event) => {
                     try {
@@ -818,7 +1187,10 @@
                 };
                 ws.onclose = () => {
                     const b = document.getElementById("wsStatusBadge");
-                    if (b) { b.innerText = "WS RECONNECT"; b.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20"; }
+                    if (b) {
+                        b.textContent = "WS RECONNECT";
+                        b.className = "text-[10px] px-2 py-0.5 bg-signal-warn/15 text-signal-warn border border-signal-warn/45 uppercase tracking-widest hidden sm:inline-block";
+                    }
                     setTimeout(initWebSocket, 3000);
                 };
                 ws.onerror = () => {
@@ -891,15 +1263,27 @@
             const candleContainer = document.getElementById("candlestickChartContainer");
             if (candleContainer && window.LightweightCharts) {
                 candleChart = LightweightCharts.createChart(candleContainer, {
-                    layout: { background: { color: '#070c18' }, textColor: '#94a3b8' },
-                    grid: { vertLines: { color: '#151f32' }, horzLines: { color: '#151f32' } },
-                    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-                    timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false }
+                    layout: {
+                        background: { color: '#121211' },
+                        textColor: '#A39F94',
+                        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+                    },
+                    grid: {
+                        vertLines: { color: 'rgba(230, 227, 218, 0.06)' },
+                        horzLines: { color: 'rgba(230, 227, 218, 0.06)' }
+                    },
+                    crosshair: {
+                        mode: LightweightCharts.CrosshairMode.Normal,
+                        vertLine: { color: 'rgba(230, 227, 218, 0.35)', labelBackgroundColor: '#EA3D24' },
+                        horzLine: { color: 'rgba(230, 227, 218, 0.35)', labelBackgroundColor: '#EA3D24' }
+                    },
+                    rightPriceScale: { borderColor: '#2D2C28' },
+                    timeScale: { borderColor: '#2D2C28', timeVisible: true, secondsVisible: false }
                 });
                 candleSeries = candleChart.addCandlestickSeries({
-                    upColor: '#10b981', downColor: '#f43f5e',
-                    borderUpColor: '#10b981', borderDownColor: '#f43f5e',
-                    wickUpColor: '#10b981', wickDownColor: '#f43f5e'
+                    upColor: '#52D98E', downColor: '#EA3D24',
+                    borderUpColor: '#52D98E', borderDownColor: '#EA3D24',
+                    wickUpColor: '#52D98E', wickDownColor: '#EA3D24'
                 });
                 loadCandleChart();
             }
@@ -907,15 +1291,27 @@
             const equityContainer = document.getElementById("equityChartContainer");
             if (equityContainer && window.LightweightCharts) {
                 equityChart = LightweightCharts.createChart(equityContainer, {
-                    layout: { background: { color: '#070c18' }, textColor: '#94a3b8' },
-                    grid: { vertLines: { color: '#151f32' }, horzLines: { color: '#151f32' } },
-                    timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false }
+                    layout: {
+                        background: { color: '#121211' },
+                        textColor: '#A39F94',
+                        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+                    },
+                    grid: {
+                        vertLines: { color: 'rgba(230, 227, 218, 0.04)' },
+                        horzLines: { color: 'rgba(230, 227, 218, 0.08)' }
+                    },
+                    crosshair: {
+                        vertLine: { color: 'rgba(234, 61, 36, 0.5)', labelBackgroundColor: '#EA3D24' },
+                        horzLine: { color: 'rgba(234, 61, 36, 0.5)', labelBackgroundColor: '#EA3D24' }
+                    },
+                    rightPriceScale: { borderColor: '#2D2C28' },
+                    timeScale: { borderColor: '#2D2C28', timeVisible: true, secondsVisible: false }
                 });
                 equitySeries = equityChart.addAreaSeries({
-                    topColor: 'rgba(99, 102, 241, 0.4)',
-                    bottomColor: 'rgba(99, 102, 241, 0.02)',
-                    lineColor: '#6366f1',
-                    lineWidth: 2
+                    topColor: 'rgba(234, 61, 36, 0.28)',
+                    bottomColor: 'rgba(234, 61, 36, 0.01)',
+                    lineColor: '#EA3D24',
+                    lineWidth: 2.5
                 });
                 loadEquityChart();
             }
@@ -948,7 +1344,6 @@
         function updateChartPriceLines() {
             if (!candleSeries || !latestStatusData) return;
             const sym = document.getElementById("chartSymbolSelect").value;
-            // Remove existing lines
             for (const line of priceLines) {
                 candleSeries.removePriceLine(line);
             }
@@ -959,7 +1354,7 @@
                 if (pos.entry_price > 0) {
                     priceLines.push(candleSeries.createPriceLine({
                         price: pos.entry_price,
-                        color: '#3b82f6',
+                        color: '#E6E3DA',
                         lineWidth: 2,
                         lineStyle: LightweightCharts.LineStyle.Dashed,
                         axisLabelVisible: true,
@@ -969,7 +1364,7 @@
                 if (pos.stop_loss > 0) {
                     priceLines.push(candleSeries.createPriceLine({
                         price: pos.stop_loss,
-                        color: '#f43f5e',
+                        color: '#EA3D24',
                         lineWidth: 2,
                         lineStyle: LightweightCharts.LineStyle.Solid,
                         axisLabelVisible: true,
@@ -979,7 +1374,7 @@
                 if (pos.take_profit > 0) {
                     priceLines.push(candleSeries.createPriceLine({
                         price: pos.take_profit,
-                        color: '#10b981',
+                        color: '#52D98E',
                         lineWidth: 2,
                         lineStyle: LightweightCharts.LineStyle.Solid,
                         axisLabelVisible: true,
@@ -1032,14 +1427,14 @@
 
                 document.getElementById("btResultsCard").classList.remove("hidden");
                 const pnlEl = document.getElementById("btResPnl");
-                pnlEl.innerText = (data.pnl_pct >= 0 ? "+" : "") + data.pnl_pct.toFixed(2) + "%";
-                pnlEl.className = "text-lg sm:text-xl font-bold mt-1 " + (data.pnl_pct >= 0 ? "text-emerald-400" : "text-rose-400");
+                pnlEl.textContent = (data.pnl_pct >= 0 ? "+" : "") + data.pnl_pct.toFixed(2) + "%";
+                pnlEl.className = "font-impact text-2xl font-bold mt-1 " + (data.pnl_pct >= 0 ? "text-obsidian" : "text-vermilion");
 
-                document.getElementById("btResWinRate").innerText = data.win_rate.toFixed(1) + "%";
-                document.getElementById("btResPF").innerText = data.profit_factor.toFixed(2);
-                document.getElementById("btResMaxDD").innerText = data.max_drawdown.toFixed(2) + "%";
-                document.getElementById("btResSharpe").innerText = data.sharpe_ratio.toFixed(2);
-                document.getElementById("btResTrades").innerText = data.trades;
+                document.getElementById("btResWinRate").textContent = data.win_rate.toFixed(1) + "%";
+                document.getElementById("btResPF").textContent = data.profit_factor.toFixed(2);
+                document.getElementById("btResMaxDD").textContent = data.max_drawdown.toFixed(2) + "%";
+                document.getElementById("btResSharpe").textContent = data.sharpe_ratio.toFixed(2);
+                document.getElementById("btResTrades").textContent = data.trades;
 
                 const tbody = document.getElementById("btTradesTableBody");
                 tbody.replaceChildren();
@@ -1047,23 +1442,23 @@
                     const fmtP = (v) => (v < 1 ? v.toFixed(6) : (v < 100 ? v.toFixed(4) : v.toFixed(2)));
                     for (const t of data.recent_trades) {
                         const pnlVal = Number(t.pnl_pct || 0);
-                        const pnlColor = pnlVal >= 0 ? "text-emerald-400" : "text-rose-400";
+                        const pnlColor = pnlVal >= 0 ? "text-signal-up" : "text-vermilion";
                         const tr = document.createElement("tr");
-                        tr.className = "hover:bg-slate-800/40";
-                        tr.appendChild(_makeCell(String(t.symbol || ""), "px-3 py-2 font-bold text-white"));
-                        tr.appendChild(_makeCell(String(t.type || ""), "px-3 py-2 uppercase font-semibold text-slate-300"));
-                        tr.appendChild(_makeCell(fmtP(Number(t.entry || 0)), "px-3 py-2 font-mono"));
-                        tr.appendChild(_makeCell(fmtP(Number(t.exit || 0)), "px-3 py-2 font-mono"));
-                        tr.appendChild(_makeCell(`${pnlVal >= 0 ? "+" : ""}${pnlVal.toFixed(2)}%`, `px-3 py-2 font-mono font-bold ${pnlColor}`));
-                        tr.appendChild(_makeCell(String(t.reason || ""), "px-3 py-2 text-slate-400"));
-                        tr.appendChild(_makeCell(String(t.exit_time || ""), "px-3 py-2 font-mono text-slate-400 text-[11px]"));
+                        tr.className = "hover:bg-cream/[0.03] transition";
+                        tr.appendChild(_makeCell(String(t.symbol || ""), "px-3 py-2 font-bold text-cream"));
+                        tr.appendChild(_makeCell(String(t.type || ""), "px-3 py-2 uppercase font-semibold text-cream-muted"));
+                        tr.appendChild(_makeCell(fmtP(Number(t.entry || 0)), "px-3 py-2 font-mono tabular-nums text-cream"));
+                        tr.appendChild(_makeCell(fmtP(Number(t.exit || 0)), "px-3 py-2 font-mono tabular-nums text-cream"));
+                        tr.appendChild(_makeCell(`${pnlVal >= 0 ? "+" : ""}${pnlVal.toFixed(2)}%`, `px-3 py-2 font-mono font-bold tabular-nums ${pnlColor}`));
+                        tr.appendChild(_makeCell(String(t.reason || ""), "px-3 py-2 text-cream-muted"));
+                        tr.appendChild(_makeCell(String(t.exit_time || ""), "px-3 py-2 font-mono text-cream-dim text-[11px] tabular-nums"));
                         tbody.appendChild(tr);
                     }
                 } else {
                     const tr = document.createElement("tr");
                     const td = document.createElement("td");
                     td.colSpan = 7;
-                    td.className = "px-3 py-4 text-center text-slate-500";
+                    td.className = "px-3 py-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
                     td.textContent = "Сделок нет";
                     tr.appendChild(td);
                     tbody.appendChild(tr);
@@ -1096,7 +1491,7 @@
                 if (pnlEl) {
                     const np = Number(an.total_net_pnl_usdt || 0);
                     pnlEl.textContent = `${np >= 0 ? "+" : ""}${np.toFixed(2)} $`;
-                    pnlEl.className = "font-mono font-bold mt-0.5 " + (np >= 0 ? "text-emerald-400" : "text-rose-400");
+                    pnlEl.className = "font-impact text-xl mt-1 " + (np > 0 ? "text-signal-up" : (np < 0 ? "text-vermilion" : "text-cream"));
                 }
                 if (feesEl) {
                     feesEl.textContent = `${Number(an.total_fees_usdt || 0).toFixed(2)} / ${Number(an.total_funding_usdt || 0).toFixed(2)} $`;
@@ -1107,11 +1502,11 @@
                     const st = String(an.degradation.status || "INSUFFICIENT_DATA");
                     degEl.textContent = st;
                     if (st === "OK") {
-                        degEl.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+                        degEl.className = "text-[10px] px-2 py-0.5 bg-signal-up/15 text-signal-up border border-signal-up/40 uppercase tracking-widest";
                     } else if (st === "WARNING" || st === "DEGRADED") {
-                        degEl.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30";
+                        degEl.className = "text-[10px] px-2 py-0.5 bg-vermilion/15 text-vermilion border border-vermilion/50 uppercase tracking-widest";
                     } else {
-                        degEl.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700";
+                        degEl.className = "text-[10px] px-2 py-0.5 bg-obsidian-panel text-cream-muted border border-obsidian-line uppercase tracking-widest";
                     }
                 }
 
@@ -1122,7 +1517,7 @@
                         const chip = document.createElement("span");
                         const u = Number(info.net_pnl_usdt || 0);
                         const ok = u >= 0;
-                        chip.className = `px-2 py-0.5 rounded border ${ok ? "bg-emerald-950/40 border-emerald-800/50 text-emerald-300" : "bg-rose-950/40 border-rose-800/50 text-rose-300"}`;
+                        chip.className = `px-2.5 py-1 border tabular-nums ${ok ? "bg-signal-up/10 border-signal-up/35 text-signal-up" : "bg-vermilion/10 border-vermilion/45 text-vermilion"}`;
                         chip.textContent = `${sym}: ${u >= 0 ? "+" : ""}${u.toFixed(2)}$ (${info.trades || 0} / WR ${Number(info.win_rate || 0).toFixed(0)}%)`;
                         symWrap.appendChild(chip);
                     }
