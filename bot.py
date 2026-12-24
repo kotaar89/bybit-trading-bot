@@ -1,5 +1,5 @@
 """
-Алготрейдинг-бот для Bybit Futures (USDT Linear Perpetuals) v2.2
+Алготрейдинг-бот для Bybit Futures (USDT Linear Perpetuals) v0.4.0
 Поддерживает:
 - Мультипарность (корзина валют)
 - Модульные стратегии (SUPERTREND_PRO / MA_RSI / BB_RSI / SUPERTREND / DONCHIAN)
@@ -202,7 +202,7 @@ class BybitMultiFuturesBot:
         )
         if getattr(config, "SHADOW_MODE", False) and str(getattr(config, "SHADOW_STRATEGY", "") or "").strip():
             eff_strategy = str(config.SHADOW_STRATEGY).strip().upper()
-        log.info(f"=== Инициализация Multi-Pair Bot v0.3.0 | Режим: {config.TRADING_MODE} | Shadow={config.SHADOW_MODE} ===")
+        log.info(f"=== Инициализация Multi-Pair Bot v{getattr(config, 'BOT_VERSION', '0.4.0')} | Режим: {config.TRADING_MODE} | Shadow={config.SHADOW_MODE} ===")
         log.info(
             f"Торгуемые пары: {', '.join(SYMBOLS)} | TF: {INTERVAL}m (MTF: {HIGHER_INTERVAL}m) | Плечо: x{LEVERAGE}"
         )
@@ -344,6 +344,8 @@ class BybitMultiFuturesBot:
         self._last_instrument_refresh = time.time()
         self._last_universe_refresh = 0.0
         self._last_regime_snapshot = {}
+        self._signal_scanner = {}
+        self._scanner_block_reasons = {}
 
         self.last_exec_prices = {}
         self.last_exec_info = {}
@@ -4061,6 +4063,152 @@ class BybitMultiFuturesBot:
             log.error(f"[{symbol}] Ошибка цены: {e}")
             raise
 
+    def _record_scanner_snapshot(
+        self,
+        symbol: str,
+        df_calc: pd.DataFrame,
+        sig_idx: int,
+        price: float,
+        raw_signal: int,
+        ltf_tf: str,
+        htf_tf: str,
+        bench_ok: bool,
+        htf_trend: Optional[str] = None,
+        block_reason: str = "",
+    ) -> dict:
+        """Собирает срез индикаторов и статуса допуска для UI-сканера без доп. сетевых запросов."""
+        try:
+            candle = df_calc.iloc[sig_idx]
+        except Exception:
+            return {}
+
+        def _safe_float(val):
+            try:
+                f = float(val)
+                return f if np.isfinite(f) else None
+            except Exception:
+                return None
+
+        tf_mins_map = {"1": 1, "3": 3, "5": 5, "15": 15, "30": 30, "60": 60, "120": 120, "240": 240, "360": 360, "720": 720, "D": 1440}
+        tf_mins = tf_mins_map.get(str(ltf_tf), 60)
+        bars_24h = max(1, int(round(1440.0 / tf_mins)))
+        change_24h = None
+        if len(df_calc) > bars_24h and price > 0:
+            prev_24 = _safe_float(df_calc["close"].iloc[-1 - bars_24h])
+            if prev_24 and prev_24 > 0:
+                change_24h = round((price - prev_24) / prev_24 * 100.0, 2)
+
+        trend_num = _safe_float(candle.get("Trend")) if "Trend" in df_calc.columns else None
+        if trend_num == 1.0:
+            trend_str = "BULL"
+        elif trend_num == -1.0:
+            trend_str = "BEAR"
+        else:
+            ema_f = _safe_float(candle.get("EMA_FAST"))
+            ema_s = _safe_float(candle.get("EMA_SLOW"))
+            if ema_f is not None and ema_s is not None:
+                trend_str = "BULL" if ema_f >= ema_s else "BEAR"
+            else:
+                trend_str = "FLAT"
+
+        st_val = _safe_float(candle.get("SuperTrend")) if "SuperTrend" in df_calc.columns else None
+        st_dist_pct = round((price - st_val) / price * 100.0, 2) if (st_val is not None and price > 0) else None
+
+        adx_val = _safe_float(candle.get("ADX")) if "ADX" in df_calc.columns else None
+        adx_thresh = float(getattr(self.strategy, "adx_threshold", getattr(config, "ADX_THRESHOLD", 18.0)) or 18.0)
+        rsi_val = _safe_float(candle.get("RSI")) if "RSI" in df_calc.columns else None
+
+        htf_val = htf_trend
+        if not htf_val:
+            htf_df = getattr(self, "kline_cache", {}).get((symbol, htf_tf))
+            if htf_df is not None and not htf_df.empty and len(htf_df) >= HTF_EMA_PERIOD + 5:
+                try:
+                    h_idx = self._closed_candle_idx(symbol, htf_tf, htf_df) if hasattr(self, "_closed_candle_idx") else -2
+                    try:
+                        htf_val = self.strategy.get_mtf_trend(htf_df, candle_idx=h_idx)
+                    except TypeError:
+                        htf_val = self.strategy.get_mtf_trend(htf_df)
+                except Exception:
+                    htf_val = "neutral"
+            else:
+                htf_val = "neutral"
+
+        pos = self.positions.get(symbol)
+        in_pos = None
+        if pos and float(pos.get("size") or 0.0) > 0:
+            in_pos = "LONG" if str(pos.get("position") or "").lower() == "long" or str(pos.get("side") or "").lower() == "buy" else "SHORT"
+
+        cd_sec = 0.0
+        pr = getattr(self, "portfolio_risk", None)
+        if pr is not None and hasattr(pr, "active_cooldowns"):
+            try:
+                cds = pr.active_cooldowns() or {}
+                cd_sec = max(float(cds.get(symbol, 0.0) or 0.0), float(cds.get("__PORTFOLIO__", 0.0) or 0.0))
+            except Exception:
+                cd_sec = 0.0
+
+        reg = getattr(self, "_last_regime_snapshot", {}) or {}
+        long_ok = reg.get("long_allowed", True)
+        short_ok = reg.get("short_allowed", True)
+
+        if in_pos:
+            status_code = "IN_POS"
+            status_text = f"{in_pos} ОТКРЫТ"
+        elif cd_sec > 0:
+            mins = max(1, int(round(cd_sec / 60.0)))
+            if mins >= 60:
+                status_text = f"CD {mins // 60}ч {mins % 60}м"
+            else:
+                status_text = f"CD {mins}м"
+            status_code = "COOLDOWN"
+        elif getattr(self, "is_paused", False) or getattr(self, "circuit_breaker_active", False):
+            status_code = "PAUSED"
+            status_text = "ПАУЗА" if getattr(self, "is_paused", False) else "ЗАЩИТА DD"
+        elif block_reason:
+            status_code = "BLOCKED"
+            status_text = block_reason
+        elif raw_signal == 1:
+            status_code = "SIGNAL_LONG"
+            status_text = "СИГНАЛ LONG"
+        elif raw_signal == -1:
+            status_code = "SIGNAL_SHORT"
+            status_text = "СИГНАЛ SHORT"
+        elif adx_val is not None and getattr(self.strategy, "use_adx_filter", USE_ADX_FILTER) and adx_val < adx_thresh:
+            status_code = "LOW_ADX"
+            status_text = f"ФЛЭТ ADX {adx_val:.0f}<{adx_thresh:.0f}"
+        elif USE_MARKET_REGIME_FILTER and not bench_ok:
+            status_code = "REGIME_BLK"
+            status_text = "НЕТ BTC"
+        elif USE_MARKET_REGIME_FILTER and (long_ok is False and short_ok is False):
+            status_code = "REGIME_BLK"
+            status_text = "ФИЛЬТР BTC"
+        else:
+            status_code = "WATCH"
+            status_text = "ОЖИДАНИЕ"
+
+        entry = {
+            "symbol": symbol,
+            "price": round(float(price), 6) if price else 0.0,
+            "change_24h_pct": change_24h,
+            "trend": trend_str,
+            "htf_trend": str(htf_val or "neutral").upper(),
+            "supertrend": round(st_val, 6) if st_val is not None else None,
+            "st_dist_pct": st_dist_pct,
+            "adx": round(adx_val, 1) if adx_val is not None else None,
+            "adx_threshold": round(adx_thresh, 1),
+            "rsi": round(rsi_val, 1) if rsi_val is not None else None,
+            "in_position": in_pos,
+            "cooldown_sec": int(round(cd_sec)),
+            "signal": int(raw_signal),
+            "status_code": status_code,
+            "status_text": status_text,
+            "updated_at": int(time.time()),
+        }
+        if not hasattr(self, "_signal_scanner") or not isinstance(self._signal_scanner, dict):
+            self._signal_scanner = {}
+        self._signal_scanner[symbol] = entry
+        return entry
+
     def _evaluate_market_cycle(self):
         """Выполняет оценку рыночного режима и торговых сигналов по активным парам."""
         bench_df = None
@@ -4119,9 +4267,17 @@ class BybitMultiFuturesBot:
                 entry_regime = str(signal_candle.get("SIGNAL_REGIME", ""))
                 current_pos = self.positions.get(symbol)
                 current_risk = getattr(self, "risk_states", {}).get(symbol)
+                raw_signal = signal
+                scan_htf = None
+                if not hasattr(self, "_scanner_block_reasons") or not isinstance(self._scanner_block_reasons, dict):
+                    self._scanner_block_reasons = {}
+                prev_block = self._scanner_block_reasons.get(symbol)
+                scan_block_reason = prev_block[1] if (prev_block and prev_block[0] == signal_time) else ""
 
                 if signal_time != self.last_handled_candles.get(symbol):
                     self.last_handled_candles[symbol] = signal_time
+                    scan_block_reason = ""
+                    self._scanner_block_reasons.pop(symbol, None)
 
                     # 1. Приоритетное закрытие встречной позиции по exit_signal / Mean-Reversion BB_middle
                     if exit_signal == 1 and current_pos and current_pos.get("position") == "short":
@@ -4178,6 +4334,10 @@ class BybitMultiFuturesBot:
 
                     # Если пара вне текущей активной корзины (осталась только под закрытие), новых входов не открываем
                     if symbol not in getattr(self, "active_symbols", SYMBOLS):
+                        self._record_scanner_snapshot(
+                            symbol, df_calc, sig_idx, price, raw_signal, ltf_tf, htf_tf, bench_ok,
+                            htf_trend=scan_htf, block_reason="ВНЕ КОРЗИНЫ",
+                        )
                         continue
 
                     # 3. Направленная защита от неблагоприятного проскальзывания цены для нового входа
@@ -4193,12 +4353,20 @@ class BybitMultiFuturesBot:
                             f"[{symbol}] Неблагоприятное проскальзывание {slippage*100:.2f}% > "
                             f"{MAX_SLIPPAGE_PCT*100:.1f}%. Вход пропущен."
                         )
+                        scan_block_reason = f"SLIP {slippage*100:.1f}%"
+                        self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
+                        self._record_scanner_snapshot(
+                            symbol, df_calc, sig_idx, price, raw_signal, ltf_tf, htf_tf, bench_ok,
+                            htf_trend=scan_htf, block_reason=scan_block_reason,
+                        )
                         continue
 
                     # 4. Проверка фильтра рыночного сентимента + деривативных данных (Funding Z-score + OI)
                     if signal != 0 and USE_MARKET_REGIME_FILTER:
                         if not bench_ok:
                             signal = 0
+                            scan_block_reason = "НЕТ BTC"
+                            self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
                         else:
                             sym_fz, sym_oim = self._get_derivatives_context(symbol, price_df=df_calc)
                             if signal == 1:
@@ -4213,6 +4381,8 @@ class BybitMultiFuturesBot:
                                 if not allowed:
                                     log.info(f"[{symbol}] {r_msg}")
                                     signal = 0
+                                    scan_block_reason = "L:BLK BTC"
+                                    self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
                             elif signal == -1:
                                 allowed, r_msg = self.regime_filter.is_short_allowed(
                                     symbol, bench_df,
@@ -4225,6 +4395,8 @@ class BybitMultiFuturesBot:
                                 if not allowed:
                                     log.info(f"[{symbol}] {r_msg}")
                                     signal = 0
+                                    scan_block_reason = "S:BLK BTC"
+                                    self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
 
                     # 5. Проверка фильтра старшего тренда (4H EMA), не применяется в RANGE режиме Switcher
                     use_mtf_here = (
@@ -4233,18 +4405,29 @@ class BybitMultiFuturesBot:
                         and entry_regime != "RANGE"
                     )
                     htf_trend = self.get_higher_trend(symbol) if (use_mtf_here and signal != 0) else "neutral"
+                    if use_mtf_here and signal != 0:
+                        scan_htf = htf_trend
 
                     if signal == 1 and not self.positions.get(symbol):
                         if use_mtf_here and htf_trend in ("bearish", "unavailable"):
                             log.info(f"[{symbol}] Сигнал LONG отклонен: старший тренд 4H ({htf_trend})")
+                            scan_block_reason = f"4H {htf_trend.upper()}"
+                            self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
                         else:
                             self.open_position(symbol, "Buy", price, atr_value=atr_value, entry_regime=entry_regime)
 
                     elif signal == -1 and not self.positions.get(symbol):
                         if use_mtf_here and htf_trend in ("bullish", "unavailable"):
                             log.info(f"[{symbol}] Сигнал SHORT отклонен: старший тренд 4H ({htf_trend})")
+                            scan_block_reason = f"4H {htf_trend.upper()}"
+                            self._scanner_block_reasons[symbol] = (signal_time, scan_block_reason)
                         else:
                             self.open_position(symbol, "Sell", price, atr_value=atr_value, entry_regime=entry_regime)
+
+                self._record_scanner_snapshot(
+                    symbol, df_calc, sig_idx, price, raw_signal, ltf_tf, htf_tf, bench_ok,
+                    htf_trend=scan_htf, block_reason=scan_block_reason,
+                )
 
                 time.sleep(0.1)
             except KeyboardInterrupt:
@@ -4357,6 +4540,7 @@ class BybitMultiFuturesBot:
                 "regime_summary": reg_snap,
                 "cooldowns": cooldowns,
                 "shadow_status": sh_status,
+                "signal_scanner": dict(getattr(self, "_signal_scanner", {})),
             }
         else:
             with self.lock:
@@ -4394,6 +4578,7 @@ class BybitMultiFuturesBot:
                     "regime_summary": dict(getattr(self, "_last_regime_snapshot", {})),
                     "cooldowns": pr.active_cooldowns() if pr else {},
                     "shadow_status": sh_eng.get_status() if sh_eng is not None else None,
+                    "signal_scanner": dict(getattr(self, "_signal_scanner", {})),
                 }
 
         write_live_status(snap)

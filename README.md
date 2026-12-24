@@ -1,10 +1,10 @@
-# Bybit Futures Multi-Pair Bot v0.3.0 (Termux & Server Ready)
+# Bybit Futures Multi-Pair Bot v0.4.0 (Termux & Server Ready)
 
 Алготрейдинг-бот для линейных бессрочных фьючерсов **Bybit (USDT Perpetual)** в `One-Way Mode` с модульной архитектурой стратегий (`SUPERTREND_PRO`, `REGIME_SWITCHER`, `MA_RSI`, `BB_RSI`, `SUPERTREND`, `DONCHIAN`), event-driven обработкой закрытия свечей по WebSocket, локальной базой SQLite (WAL) и сверкой `get_closed_pnl`, деривативным фильтром рыночного режима, портфельным риск-менеджментом, веб-дашбордом на FastAPI и встроенным **Shadow / Paper Mode**.
 
 ---
 
-## Ключевые возможности v0.3.0
+## Ключевые возможности v0.4.0
 
 ### 1. Торговые стратегии, переключатель режимов и выбор корзины
 * **`SUPERTREND_PRO` (основная стратегия по умолчанию):**

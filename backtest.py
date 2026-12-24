@@ -57,6 +57,33 @@ def calculate_dynamic_slippage(atr: float, price: float) -> float:
     return float(max(BASE_SLIPPAGE, min(volatility_slippage, 0.003)))
 
 
+def _serialize_equity_timeline(equity_timeline: list, max_points: int = 300) -> list[dict]:
+    """Преобразует equity_timeline [(Timestamp, float)] в формат TradingView Lightweight Charts."""
+    if not equity_timeline:
+        return []
+    n = len(equity_timeline)
+    if n > max_points:
+        step = (n - 1) / float(max_points - 1)
+        indices = sorted({min(n - 1, int(round(i * step))) for i in range(max_points)} | {0, n - 1})
+        sampled = [equity_timeline[i] for i in indices]
+    else:
+        sampled = list(equity_timeline)
+
+    points: list[dict] = []
+    last_t = -1
+    for ts, val in sampled:
+        try:
+            t_sec = int(pd.Timestamp(ts).timestamp())
+            v_num = round(float(val), 2)
+        except Exception:
+            continue
+        if t_sec <= last_t:
+            t_sec = last_t + 1
+        last_t = t_sec
+        points.append({"time": t_sec, "value": v_num})
+    return points
+
+
 def count_funding_events(entry_time: pd.Timestamp, exit_time: pd.Timestamp) -> int:
     """Подсчитывает количество 8-часовых клирингов Funding Rate (00:00, 08:00, 16:00 UTC)."""
     if pd.isna(entry_time) or pd.isna(exit_time) or exit_time <= entry_time:
@@ -781,6 +808,7 @@ def run_backtest_symbol(
         "raw_margin_pnl_pct": raw_margin_pnl_sum,
         "max_drawdown": max_drawdown,
         "sharpe_ratio": sharpe,
+        "equity_curve": _serialize_equity_timeline(equity_timeline),
         "tdf": tdf
     }
 
@@ -1290,6 +1318,7 @@ def run_portfolio_backtest(
         "max_drawdown": max_dd,
         "sharpe_ratio": daily_sharpe,
         "final_equity": equity,
+        "equity_curve": _serialize_equity_timeline(equity_timeline),
         "tdf": tdf,
     }
 

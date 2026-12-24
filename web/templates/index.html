@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Bybit Futures Bot v0.3.0 — Swiss Terminal</title>
+    <meta name="theme-color" content="#121211">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Bybit Bot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <title>Bybit Futures Bot v{{ version|default('0.4.0') }} — Swiss Terminal</title>
     <!-- Fonts: Condensed Display (Cyrillic) + Technical Monospace -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -63,9 +69,7 @@
             --hairline-strong: rgba(230, 227, 218, 0.32);
         }
 
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             background-color: var(--obsidian);
@@ -86,11 +90,8 @@
             font-style: italic;
         }
 
-        .tabular-nums {
-            font-variant-numeric: tabular-nums;
-        }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
 
-        /* Architectural Swiss Panel */
         .swiss-panel {
             background-color: var(--panel);
             border: 1px solid var(--hairline);
@@ -111,7 +112,6 @@
             );
         }
 
-        /* Corner registration crop marks on cards */
         .crop-marks::before,
         .crop-marks::after {
             content: "";
@@ -119,7 +119,6 @@
             width: 8px;
             height: 8px;
             pointer-events: none;
-            border-color: rgba(230, 227, 218, 0.45);
         }
         .crop-marks::before {
             top: -1px;
@@ -143,7 +142,6 @@
             border-right-color: rgba(18, 18, 17, 0.7);
         }
 
-        /* Viewport frame brackets (inspired by Swiss Style Board) */
         .vp-bracket {
             position: fixed;
             width: 18px;
@@ -153,11 +151,16 @@
             border-color: rgba(230, 227, 218, 0.55);
         }
 
-        /* Swiss segmented tick-ruler progress bar */
         .tick-ruler {
             position: relative;
             height: 8px;
             background: rgba(230, 227, 218, 0.12);
+            overflow: hidden;
+        }
+        .tick-ruler-dark {
+            position: relative;
+            height: 6px;
+            background: rgba(18, 18, 17, 0.16);
             overflow: hidden;
         }
         .tick-ruler-ticks {
@@ -172,8 +175,19 @@
             );
             pointer-events: none;
         }
+        .tick-ruler-ticks-light {
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(
+                90deg,
+                transparent 0,
+                transparent 19%,
+                rgba(230, 227, 218, 0.85) 19%,
+                rgba(230, 227, 218, 0.85) 20%
+            );
+            pointer-events: none;
+        }
 
-        /* Bauhaus 3x3 dot matrix accent */
         .dot-matrix {
             display: grid;
             grid-template-columns: repeat(3, 4px);
@@ -186,37 +200,28 @@
             background-color: var(--obsidian);
         }
 
-        /* Sharp custom scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #121211;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #35342F;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #EA3D24;
-        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #121211; }
+        ::-webkit-scrollbar-thumb { background: #35342F; }
+        ::-webkit-scrollbar-thumb:hover { background: #EA3D24; }
 
-        /* Status pulse */
-        .pulse-dot {
-            animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-        }
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.35; }
-        }
+        .pulse-dot { animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-        /* Custom select arrow */
         select.swiss-select {
             appearance: none;
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23E6E3DA' stroke-width='1.5'/%3E%3C/svg%3E");
             background-repeat: no-repeat;
             background-position: right 10px center;
             padding-right: 28px;
+        }
+
+        .toast-enter {
+            animation: toastIn 0.2s ease-out;
+        }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
         }
     </style>
 </head>
@@ -232,13 +237,13 @@
     <header class="bg-obsidian/95 backdrop-blur-sm border-b border-obsidian-line sticky top-0 z-40 px-4 py-3 sm:px-8">
         <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <!-- Brand & Live Telemetry -->
-            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <div id="statusDot" class="w-2.5 h-2.5 bg-signal-up pulse-dot shrink-0"></div>
                 <h1 class="text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-vermilion flex items-center gap-2">
                     <span>BYBIT BOT</span>
                     <span class="text-cream-dim">•</span>
                     <span class="text-cream hidden sm:inline">FUTURES TERMINAL</span>
-                    <span class="text-[10px] bg-obsidian-elevated text-cream border border-obsidian-line px-1.5 py-0.5 tracking-widest">v0.3.0</span>
+                    <span id="versionBadge" class="text-[10px] bg-obsidian-elevated text-cream border border-obsidian-line px-1.5 py-0.5 tracking-widest">v{{ version|default('0.4.0') }}</span>
                 </h1>
                 <span id="modeBadge" class="text-[10px] font-bold px-2 py-0.5 border uppercase tracking-[0.14em] bg-signal-warn/15 text-signal-warn border-signal-warn/50">
                     DEMO
@@ -246,24 +251,27 @@
                 <span id="shadowBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 bg-cream/10 text-cream border border-cream/35 uppercase tracking-wider">
                     SHADOW
                 </span>
-                <span id="wsStatusBadge" class="text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest hidden sm:inline-block">
+                <span id="wsStatusBadge" class="text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest tabular-nums">
                     WS LIVE
                 </span>
             </div>
 
-            <!-- Right: Meta & Tab Switcher -->
-            <div class="flex items-center gap-4">
-                <div class="hidden lg:flex items-center gap-2 text-[10px] tracking-[0.12em] uppercase text-cream-muted">
+            <!-- Right: 3-Tab Switcher -->
+            <div class="flex items-center gap-3">
+                <div class="hidden xl:flex items-center gap-2 text-[10px] tracking-[0.12em] uppercase text-cream-muted">
                     <span>SWISS</span>
                     <span class="text-vermilion">•</span>
                     <span>LINEAR PERP</span>
                 </div>
-                <div class="flex items-center bg-obsidian-panel p-0.5 border border-obsidian-line text-xs uppercase tracking-[0.1em]">
-                    <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-3.5 py-1.5 font-bold transition bg-cream text-obsidian">
+                <div class="flex items-center bg-obsidian-panel p-0.5 border border-obsidian-line text-[11px] sm:text-xs uppercase tracking-[0.1em]">
+                    <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-3 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian">
                         Мониторинг
                     </button>
-                    <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
+                    <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
                         Бэктест
+                    </button>
+                    <button id="tabLogsBtn" onclick="switchTab('logs')" class="px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
+                        Логи
                     </button>
                 </div>
             </div>
@@ -302,16 +310,24 @@
                             <span>■</span> <span>PANIC: Закрыть всё</span>
                         </button>
 
-                        <a href="/api/logs/download?file=trade" download="trade.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                        <button onclick="switchTab('logs')" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                            <span>&gt;_</span> <span>Live Логи</span>
+                        </button>
+
+                        <a href="/api/logs/download?file=trade" download="trade.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1">
                             <span>↓</span> <span>Trade</span>
                         </a>
 
-                        <a href="/api/logs/download?file=bot" download="bot.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                        <a href="/api/logs/download?file=bot" download="bot.log" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1">
                             <span>↓</span> <span>Bot</span>
                         </a>
 
-                        <a id="exportCsvLink" href="/api/trades/export?format=csv" download="trades_export.csv" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center gap-1.5">
+                        <a id="exportCsvLink" href="/api/trades/export?format=csv" download="trades_export.csv" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center">
                             <span>CSV</span>
+                        </a>
+
+                        <a id="exportJsonLink" href="/api/trades/export?format=json" download="trades_export.json" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-obsidian-line hover:border-cream text-cream transition inline-flex items-center">
+                            <span>JSON</span>
                         </a>
 
                         <button onclick="openModeModal()" class="px-3 py-2 text-[11px] sm:text-xs font-medium uppercase tracking-[0.08em] bg-obsidian hover:bg-cream hover:text-obsidian border border-cream/35 text-cream transition">
@@ -333,7 +349,7 @@
                 </div>
 
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <!-- Balance & Equity — Signature Cream Inverted Card -->
+                    <!-- Balance & Equity — Signature Cream Inverted Card + Peak Distance Bar -->
                     <div class="swiss-panel-cream crop-marks crop-marks-dark p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
                         <div class="flex items-start justify-between gap-2">
                             <div class="text-[10px] uppercase tracking-[0.14em] font-bold text-obsidian/70">Баланс / Equity</div>
@@ -346,10 +362,17 @@
                         <div class="mt-3">
                             <div id="walletBalance" class="font-impact text-2xl sm:text-3xl font-bold leading-none tracking-tight text-obsidian truncate">-- USDT</div>
                             <div id="equityBalance" class="text-[11px] font-semibold text-obsidian/75 mt-2 tabular-nums">Equity: -- USDT</div>
+                            <div id="peakEquityText" class="text-[10px] font-medium text-obsidian/65 mt-0.5 tabular-nums">Peak: -- USDT</div>
                         </div>
-                        <div class="mt-3 pt-2 border-t border-obsidian/15 flex items-center justify-between text-[10px] uppercase tracking-widest text-obsidian/60">
-                            <span>КАПИТАЛ</span>
-                            <span class="w-2 h-2 bg-vermilion inline-block"></span>
+                        <div class="mt-2.5 space-y-1.5">
+                            <div class="tick-ruler-dark" title="Отношение текущего Equity к историческому пику">
+                                <div id="peakBarFill" class="h-full bg-obsidian transition-all duration-300" style="width: 100%;"></div>
+                                <div class="tick-ruler-ticks-light"></div>
+                            </div>
+                            <div class="flex items-center justify-between text-[9px] uppercase tracking-widest text-obsidian/65">
+                                <span id="peakRatioLabel">ДО ПИКА: 0.0%</span>
+                                <span class="w-2 h-2 bg-vermilion inline-block"></span>
+                            </div>
                         </div>
                     </div>
 
@@ -392,7 +415,6 @@
                             <div id="activePosCount" class="font-impact text-2xl sm:text-3xl font-bold leading-none text-cream mt-1">0 / 3</div>
                             <div id="strategyInfo" class="text-[11px] font-semibold text-vermilion uppercase tracking-wider mt-2 truncate">-- (x5)</div>
                             <div id="heatStatus" class="text-[10px] text-cream-muted mt-1 tabular-nums">Heat: 0.00% / 3.5%</div>
-                            <!-- Segmented Swiss Tick-Ruler -->
                             <div class="tick-ruler mt-2" aria-label="Portfolio Heat">
                                 <div id="heatBarFill" class="h-full bg-vermilion transition-all duration-300" style="width: 0%;"></div>
                                 <div class="tick-ruler-ticks"></div>
@@ -402,11 +424,36 @@
                 </div>
             </div>
 
-            <!-- 03 / ACTIVE POSITIONS TABLE -->
+            <!-- 03 / SIGNAL SCANNER & ACTIVE COOLDOWNS (v0.4.0) -->
+            <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">03</span>
+                        <span class="text-vermilion">/</span>
+                        <span>СКАНЕР СИГНАЛОВ И COOLDOWN</span>
+                    </div>
+                    <span class="text-[10px] text-cream-dim hidden sm:inline">КЛИК ПО ПАРЕ → ОТКРЫТЬ ГРАФИК</span>
+                </div>
+
+                <!-- Active Cooldowns Alert Bar -->
+                <div id="cooldownBanner" class="hidden bg-signal-warn/15 border border-signal-warn/60 px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-bold uppercase tracking-[0.14em] text-signal-warn">COOLDOWN:</span>
+                    <div id="cooldownChipsWrap" class="flex flex-wrap items-center gap-2"></div>
+                </div>
+
+                <!-- Signal Scanner Grid -->
+                <div id="signalScannerGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                    <div class="col-span-full swiss-panel p-4 text-center text-[11px] uppercase tracking-[0.12em] text-cream-dim">
+                        Ожидание данных сканера сигналов...
+                    </div>
+                </div>
+            </div>
+
+            <!-- 04 / ACTIVE POSITIONS (Desktop Table + Mobile Cards) -->
             <div class="space-y-2.5">
                 <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <div class="flex items-center gap-2">
-                        <span class="text-cream font-bold">03</span>
+                        <span class="text-cream font-bold">04</span>
                         <span class="text-vermilion">/</span>
                         <span>ОТКРЫТЫЕ ПОЗИЦИИ</span>
                         <span id="posCountBadge" class="bg-cream text-obsidian font-bold text-[10px] px-1.5 py-0.5 tabular-nums">0</span>
@@ -416,7 +463,8 @@
                     </button>
                 </div>
 
-                <div class="swiss-panel overflow-hidden">
+                <!-- Desktop Table -->
+                <div class="swiss-panel overflow-hidden hidden sm:block">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
                             <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line">
@@ -440,13 +488,20 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- Mobile Cards (< 640px) -->
+                <div id="positionsMobileCards" class="sm:hidden space-y-2.5">
+                    <div class="swiss-panel p-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]">
+                        Нет открытых позиций
+                    </div>
+                </div>
             </div>
 
-            <!-- 04 / CHARTS: CANDLESTICK & EQUITY CURVE -->
-            <div class="space-y-2.5">
+            <!-- 05 / CHARTS: CANDLESTICK (+ VOLUME + TRADE MARKERS) & EQUITY CURVE -->
+            <div id="chartsSection" class="space-y-2.5 scroll-mt-20">
                 <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <div class="flex items-center gap-2">
-                        <span class="text-cream font-bold">04</span>
+                        <span class="text-cream font-bold">05</span>
                         <span class="text-vermilion">/</span>
                         <span>ГРАФИКИ И КРИВАЯ КАПИТАЛА</span>
                     </div>
@@ -454,27 +509,47 @@
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
-                    <!-- Candlestick Chart -->
+                    <!-- Candlestick Chart + Volume + Markers -->
                     <div class="lg:col-span-2 swiss-panel crop-marks p-4 space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-obsidian-line pb-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-obsidian-line pb-3">
                             <div class="flex flex-wrap items-center gap-2">
-                                <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-cream">Свечи</h3>
-                                <select id="chartSymbolSelect" onchange="loadCandleChart()" class="swiss-select bg-obsidian border border-obsidian-line hover:border-cream/50 text-xs text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion">
+                                <select id="chartSymbolSelect" onchange="loadCandleChart(true)" class="swiss-select bg-obsidian border border-obsidian-line hover:border-cream/50 text-xs font-bold text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion">
                                     {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
                                     <option value="{{ sym }}">{{ sym }}</option>
                                     {% endfor %}
                                 </select>
-                                <select id="chartIntervalSelect" onchange="loadCandleChart()" class="swiss-select bg-obsidian border border-obsidian-line hover:border-cream/50 text-xs text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion">
+
+                                <!-- Live Price Readout -->
+                                <div class="flex items-baseline gap-1.5 px-2 py-0.5 bg-obsidian border border-obsidian-line/70">
+                                    <span id="chartLivePrice" class="font-mono font-bold text-xs text-cream tabular-nums">--</span>
+                                    <span id="chartLiveChange" class="text-[10px] font-mono text-cream-muted tabular-nums">--</span>
+                                </div>
+
+                                <!-- Quick Timeframe Buttons -->
+                                <div id="tfButtonsWrap" class="flex items-center bg-obsidian border border-obsidian-line p-0.5 text-[10px] uppercase">
+                                    <button type="button" data-tf="15" onclick="setChartInterval('15')" class="px-2 py-1 text-cream-muted hover:text-cream transition">15m</button>
+                                    <button type="button" data-tf="60" onclick="setChartInterval('60')" class="px-2 py-1 bg-cream text-obsidian font-bold transition">1h</button>
+                                    <button type="button" data-tf="240" onclick="setChartInterval('240')" class="px-2 py-1 text-cream-muted hover:text-cream transition">4h</button>
+                                    <button type="button" data-tf="D" onclick="setChartInterval('D')" class="px-2 py-1 text-cream-muted hover:text-cream transition">1D</button>
+                                </div>
+                                <!-- Hidden select kept synced for backwards compatibility -->
+                                <select id="chartIntervalSelect" onchange="setChartInterval(this.value)" class="hidden" aria-hidden="true">
                                     <option value="15">15m</option>
                                     <option value="60" selected>1h</option>
                                     <option value="240">4h</option>
                                     <option value="D">1D</option>
                                 </select>
                             </div>
-                            <div id="chartLegend" class="flex items-center gap-3 text-[10px] uppercase tracking-[0.1em] text-cream-muted">
-                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-cream"></span> Вход</span>
-                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-vermilion"></span> SL</span>
-                                <span class="flex items-center gap-1.5"><span class="w-2 h-2 bg-signal-up"></span> TP</span>
+
+                            <div class="flex flex-wrap items-center gap-3">
+                                <button id="toggleMarkersBtn" type="button" onclick="toggleChartMarkers()" class="text-[10px] uppercase tracking-[0.1em] px-2 py-1 border border-vermilion bg-vermilion/15 text-cream font-bold transition" title="Показать/скрыть маркеры сделок на графике">
+                                    ▲ Сделки: ON
+                                </button>
+                                <div id="chartLegend" class="flex items-center gap-2.5 text-[10px] uppercase tracking-[0.08em] text-cream-muted">
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 bg-cream"></span> Вход</span>
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 bg-vermilion"></span> SL</span>
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 bg-signal-up"></span> TP</span>
+                                </div>
                             </div>
                         </div>
                         <div id="candlestickChartContainer" class="w-full h-72 sm:h-80 overflow-hidden bg-obsidian border border-obsidian-line/60"></div>
@@ -498,25 +573,27 @@
                 </div>
             </div>
 
-            <!-- 05 / ANALYTICS & MARKET REGIME PIPELINE (Vermilion Signature Banner) -->
+            <!-- 06 / ANALYTICS & MARKET REGIME PIPELINE (Vermilion Signature Banner + High-Contrast Badges) -->
             <div class="space-y-2.5">
                 <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <div class="flex items-center gap-2">
-                        <span class="text-cream font-bold">05</span>
+                        <span class="text-cream font-bold">06</span>
                         <span class="text-vermilion">/</span>
                         <span>АНАЛИТИКА И РЕЖИМ РЫНКА</span>
                     </div>
                     <span id="degradationBadge" class="text-[10px] px-2 py-0.5 bg-obsidian-panel text-cream-muted border border-obsidian-line uppercase tracking-widest">NO DATA</span>
                 </div>
 
-                <!-- Signature Vermilion Pipeline Strip (mirrors reference ПАЙПЛАЙН banner) -->
-                <div class="bg-vermilion text-obsidian p-4 sm:px-5 sm:py-4 border border-vermilion flex flex-col gap-1.5">
+                <!-- Signature Vermilion Pipeline Strip -->
+                <div class="bg-vermilion text-obsidian p-4 sm:px-5 sm:py-4 border border-vermilion flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-obsidian/80">
                         <span>РЕЖИМ РЫНКА / PIPELINE :</span>
                         <span class="hidden sm:inline">BTC FILTER • FUNDING • VOLATILITY</span>
                     </div>
-                    <div id="regimeSummaryText" class="font-impact text-lg sm:text-2xl font-bold uppercase tracking-wide text-cream leading-snug">
-                        Режим рынка: --
+                    <div id="regimePillsWrap" class="flex flex-wrap items-center gap-2">
+                        <span id="regimeSummaryText" class="font-impact text-lg sm:text-2xl font-bold uppercase tracking-wide text-cream leading-snug">
+                            Режим рынка: --
+                        </span>
                     </div>
                 </div>
 
@@ -548,19 +625,36 @@
                 </div>
             </div>
 
-            <!-- 06 / RECENT TRADES LOG -->
+            <!-- 07 / RECENT TRADES LOG (Filters + Desktop Table + Mobile Cards) -->
             <div class="space-y-2.5">
-                <div class="flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <div class="flex items-center gap-2">
-                        <span class="text-cream font-bold">06</span>
+                        <span class="text-cream font-bold">07</span>
                         <span class="text-vermilion">/</span>
                         <span>ЖУРНАЛ СДЕЛОК (SQLITE / ЛОГИ)</span>
+                        <span id="tradesFilteredCount" class="text-[10px] text-cream-dim tabular-nums">(0)</span>
                     </div>
-                    <span class="text-[10px] text-cream-dim uppercase tracking-widest">ЛИМИТ: 60</span>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="tradesSymbolFilter" onchange="refreshTradesLog()" class="swiss-select bg-obsidian-panel border border-obsidian-line text-[11px] text-cream px-2.5 py-1 focus:outline-none focus:border-vermilion uppercase">
+                            <option value="">ВСЕ ПАРЫ</option>
+                            {% for sym in symbols|default(['ETHUSDT', 'SOLUSDT', 'AVAXUSDT', 'NEARUSDT']) %}
+                            <option value="{{ sym }}">{{ sym }}</option>
+                            {% endfor %}
+                        </select>
+
+                        <div id="tradesOutcomeFilters" class="flex items-center bg-obsidian-panel border border-obsidian-line p-0.5 text-[10px] uppercase">
+                            <button type="button" data-filter="all" onclick="setTradeOutcomeFilter('all')" class="px-2 py-1 bg-cream text-obsidian font-bold transition">Все</button>
+                            <button type="button" data-filter="profit" onclick="setTradeOutcomeFilter('profit')" class="px-2 py-1 text-cream-muted hover:text-signal-up transition">Профит</button>
+                            <button type="button" data-filter="loss" onclick="setTradeOutcomeFilter('loss')" class="px-2 py-1 text-cream-muted hover:text-vermilion transition">Убыток</button>
+                            <button type="button" data-filter="closes" onclick="setTradeOutcomeFilter('closes')" class="px-2 py-1 text-cream-muted hover:text-cream transition">Закрытия</button>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="swiss-panel overflow-hidden">
-                    <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                <!-- Desktop Table -->
+                <div class="swiss-panel overflow-hidden hidden sm:block">
+                    <div class="overflow-x-auto max-h-96 overflow-y-auto">
                         <table class="w-full text-left text-xs">
                             <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line sticky top-0 z-10">
                                 <tr>
@@ -577,6 +671,11 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <!-- Mobile Trade Cards (< 640px) -->
+                <div id="tradesMobileCards" class="sm:hidden space-y-2 max-h-96 overflow-y-auto">
+                    <div class="swiss-panel p-4 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]">Загрузка логов...</div>
                 </div>
             </div>
 
@@ -634,7 +733,7 @@
                 </div>
             </div>
 
-            <!-- 02 / BACKTEST RESULTS -->
+            <!-- 02 / BACKTEST RESULTS (+ EQUITY CURVE) -->
             <div id="btResultsCard" class="hidden space-y-6">
                 <div class="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
                     <span class="text-cream font-bold">02</span>
@@ -670,6 +769,18 @@
                     </div>
                 </div>
 
+                <!-- Backtest Equity Curve Chart (v0.4.0) -->
+                <div class="swiss-panel crop-marks p-4 space-y-3">
+                    <div class="flex items-center justify-between border-b border-obsidian-line pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 bg-vermilion"></span>
+                            <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-vermilion">КРИВАЯ КАПИТАЛА БЭКТЕСТА</h3>
+                        </div>
+                        <span id="btCurveLabel" class="text-[10px] uppercase tracking-widest text-cream-dim">MTM EQUITY</span>
+                    </div>
+                    <div id="btEquityChartContainer" class="w-full h-64 sm:h-72 overflow-hidden bg-obsidian border border-obsidian-line/60"></div>
+                </div>
+
                 <!-- Backtest Trades Table -->
                 <div class="swiss-panel overflow-hidden">
                     <div class="px-4 py-3 border-b border-obsidian-line flex items-center justify-between">
@@ -697,15 +808,100 @@
 
         </section>
 
+        <!-- ======================= TAB: LIVE LOGS (v0.4.0) ======================= -->
+        <section id="tabLogs" class="space-y-5 hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                <div class="flex items-center gap-2">
+                    <span class="text-cream font-bold">01</span>
+                    <span class="text-vermilion">/</span>
+                    <span>LIVE ТЕРМИНАЛ ЛОГОВ</span>
+                </div>
+                <span class="font-accent text-sm normal-case tracking-normal text-vermilion">поток.</span>
+            </div>
+
+            <div class="swiss-panel crop-marks p-4 space-y-4">
+                <!-- Controls Toolbar -->
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-obsidian-line pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- File Switch -->
+                        <div class="flex items-center bg-obsidian border border-obsidian-line p-0.5 text-[11px] uppercase">
+                            <button id="logFileBotBtn" type="button" onclick="setLogFile('bot')" class="px-3 py-1.5 bg-cream text-obsidian font-bold transition">bot.log</button>
+                            <button id="logFileTradeBtn" type="button" onclick="setLogFile('trade')" class="px-3 py-1.5 text-cream-muted hover:text-cream transition">trade.log</button>
+                        </div>
+
+                        <!-- Severity Filters -->
+                        <div id="logLevelFilters" class="flex items-center bg-obsidian border border-obsidian-line p-0.5 text-[10px] uppercase">
+                            <button type="button" data-lvl="ALL" onclick="setLogLevel('ALL')" class="px-2 py-1.5 bg-cream text-obsidian font-bold transition">Все</button>
+                            <button type="button" data-lvl="ERROR" onclick="setLogLevel('ERROR')" class="px-2 py-1.5 text-cream-muted hover:text-vermilion transition">Error</button>
+                            <button type="button" data-lvl="WARNING" onclick="setLogLevel('WARNING')" class="px-2 py-1.5 text-cream-muted hover:text-signal-warn transition">Warn</button>
+                            <button type="button" data-lvl="TRADE" onclick="setLogLevel('TRADE')" class="px-2 py-1.5 text-cream-muted hover:text-signal-up transition">Сделки</button>
+                        </div>
+
+                        <!-- Line Count -->
+                        <select id="logLinesSelect" onchange="loadLiveLogs()" class="swiss-select bg-obsidian border border-obsidian-line text-[11px] text-cream px-2.5 py-1.5 focus:outline-none focus:border-vermilion tabular-nums">
+                            <option value="100">100 стр.</option>
+                            <option value="200" selected>200 стр.</option>
+                            <option value="500">500 стр.</option>
+                            <option value="1000">1000 стр.</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="logSearchInput" type="text" oninput="renderFilteredLogs()" placeholder="Поиск (ETHUSDT, 10002...)" class="bg-obsidian border border-obsidian-line px-3 py-1.5 text-xs text-cream placeholder:text-cream-dim focus:outline-none focus:border-vermilion w-48 sm:w-56" />
+                        <button id="logAutoTailBtn" type="button" onclick="toggleLogAutoTail()" class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] border border-signal-up/50 bg-signal-up/15 text-signal-up transition">
+                            AUTO: ON
+                        </button>
+                        <button type="button" onclick="loadLiveLogs()" class="px-2.5 py-1.5 text-xs bg-obsidian border border-obsidian-line hover:border-cream text-cream transition" title="Обновить сейчас">↻</button>
+                        <a id="logDownloadCurrentLink" href="/api/logs/download?file=bot" download="bot.log" class="px-2.5 py-1.5 text-[11px] uppercase bg-obsidian border border-obsidian-line hover:bg-cream hover:text-obsidian text-cream transition">↓</a>
+                    </div>
+                </div>
+
+                <!-- Log Console -->
+                <div id="logViewerOutput" class="bg-obsidian border border-obsidian-line p-3 h-[62vh] overflow-y-auto font-mono text-[11px] leading-relaxed space-y-0.5 select-text">
+                    <div class="text-cream-dim uppercase tracking-widest">Загрузка логов...</div>
+                </div>
+
+                <div class="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-cream-dim">
+                    <span id="logStatusMeta">Строк: 0</span>
+                    <span>ОБНОВЛЕНИЕ КАЖДЫЕ 4 СЕК. ПРИ АКТИВНОЙ ВКЛАДКЕ</span>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <!-- Footer Strip -->
     <footer class="border-t border-obsidian-line px-4 py-3 sm:px-8 mt-4">
         <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em] text-cream-dim">
-            <span>BYBIT BOT v0.3.0 • SWISS / BAUHAUS EDITION</span>
+            <span id="footerVersionText">BYBIT BOT v{{ version|default('0.4.0') }} • SWISS / BAUHAUS EDITION</span>
             <span>#121211 OBSIDIAN • #E6E3DA CREAM • #EA3D24 VERMILION</span>
         </div>
     </footer>
+
+    <!-- Swiss Toast Notifications Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+    <!-- Modal: Close Single Position Confirmation -->
+    <div id="closePosModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-obsidian-panel border border-vermilion crop-marks max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-obsidian-line pb-3">
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-vermilion">MARKET CLOSE</span>
+                <span class="w-2.5 h-2.5 bg-vermilion"></span>
+            </div>
+            <h3 id="closePosModalTitle" class="font-impact text-2xl uppercase tracking-wide text-cream">Закрыть позицию?</h3>
+            <p id="closePosModalDesc" class="text-xs text-cream-muted leading-relaxed">
+                Позиция будет закрыта по рыночной цене, а все связанные ордера по этой паре будут отменены.
+            </p>
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button onclick="closeClosePosModal()" class="px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] bg-obsidian border border-obsidian-line text-cream-muted hover:text-cream hover:border-cream transition">
+                    Отмена
+                </button>
+                <button id="confirmClosePosBtn" onclick="executeCloseSinglePosition()" class="px-4 py-2 text-xs font-bold uppercase tracking-[0.1em] bg-vermilion hover:bg-vermilion-dark text-cream transition">
+                    Закрыть по рынку
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal: Panic Confirmation -->
     <div id="panicModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
@@ -770,23 +966,81 @@
     <!-- JavaScript Logic -->
     <script>
         let latestStatusData = null;
+        let currentTab = "overview";
         let candleChart = null;
         let candleSeries = null;
+        let volumeSeries = null;
         let equityChart = null;
         let equitySeries = null;
+        let btEquityChart = null;
+        let btEquitySeries = null;
         let priceLines = [];
+        let showChartMarkers = true;
+        let cachedCandles = [];
+
+        let lastDataTickMs = 0;
+        let wsConnected = false;
+
+        let allLoadedTrades = [];
+        let tradeOutcomeFilter = "all";
+        let pendingCloseSymbol = null;
+
+        let currentLogFile = "bot";
+        let currentLogLevel = "ALL";
+        let logAutoTail = true;
+        let rawLogLines = [];
+
+        // ======================= SWISS TOASTS =======================
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toastContainer");
+            if (!container) return;
+            const toast = document.createElement("div");
+            const accent =
+                type === "error" ? "border-l-vermilion border-vermilion/40" :
+                type === "success" ? "border-l-signal-up border-signal-up/40" :
+                type === "warn" ? "border-l-signal-warn border-signal-warn/40" :
+                "border-l-cream border-obsidian-line";
+            toast.className = `toast-enter pointer-events-auto bg-obsidian-panel border border-l-4 ${accent} px-3.5 py-2.5 shadow-xl flex items-start justify-between gap-3 text-xs`;
+            const textEl = document.createElement("div");
+            textEl.className = "text-cream leading-snug";
+            textEl.textContent = String(message || "");
+            const closeBtn = document.createElement("button");
+            closeBtn.type = "button";
+            closeBtn.className = "text-cream-dim hover:text-cream font-bold text-xs shrink-0";
+            closeBtn.textContent = "✕";
+            closeBtn.addEventListener("click", () => toast.remove());
+            toast.appendChild(textEl);
+            toast.appendChild(closeBtn);
+            container.appendChild(toast);
+            setTimeout(() => {
+                if (toast.parentNode) toast.remove();
+            }, 4500);
+        }
+
+        // ======================= NAVIGATION & MODALS =======================
 
         function switchTab(tab) {
+            currentTab = tab;
             const overview = document.getElementById("tabOverview");
             const backtest = document.getElementById("tabBacktest");
+            const logs = document.getElementById("tabLogs");
             const btnOver = document.getElementById("tabOverviewBtn");
             const btnBack = document.getElementById("tabBacktestBtn");
+            const btnLogs = document.getElementById("tabLogsBtn");
+
+            const activeCls = "px-3 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
+            const idleCls = "px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
+
+            overview.classList.toggle("hidden", tab !== "overview");
+            backtest.classList.toggle("hidden", tab !== "backtest");
+            logs.classList.toggle("hidden", tab !== "logs");
+
+            btnOver.className = tab === "overview" ? activeCls : idleCls;
+            btnBack.className = tab === "backtest" ? activeCls : idleCls;
+            btnLogs.className = tab === "logs" ? activeCls : idleCls;
 
             if (tab === "overview") {
-                overview.classList.remove("hidden");
-                backtest.classList.add("hidden");
-                btnOver.className = "px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
-                btnBack.className = "px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
                 setTimeout(() => {
                     const candleContainer = document.getElementById("candlestickChartContainer");
                     const equityContainer = document.getElementById("equityChartContainer");
@@ -799,11 +1053,16 @@
                         equityChart.timeScale().fitContent();
                     }
                 }, 100);
-            } else {
-                overview.classList.add("hidden");
-                backtest.classList.remove("hidden");
-                btnBack.className = "px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
-                btnOver.className = "px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
+            } else if (tab === "backtest") {
+                setTimeout(() => {
+                    const btC = document.getElementById("btEquityChartContainer");
+                    if (btEquityChart && btC && btC.clientWidth > 0) {
+                        btEquityChart.applyOptions({ width: btC.clientWidth });
+                        btEquityChart.timeScale().fitContent();
+                    }
+                }, 100);
+            } else if (tab === "logs") {
+                loadLiveLogs();
             }
         }
 
@@ -815,30 +1074,111 @@
         }
         function closeModeModal() { document.getElementById("modeModal").classList.add("hidden"); }
 
+        function closeSinglePosition(symbol) {
+            pendingCloseSymbol = String(symbol || "").toUpperCase();
+            const title = document.getElementById("closePosModalTitle");
+            const desc = document.getElementById("closePosModalDesc");
+            if (title) title.textContent = `Закрыть ${pendingCloseSymbol}?`;
+            if (desc) desc.textContent = `Отправить маркет-ордер на закрытие позиции ${pendingCloseSymbol} и отменить связанные стоп/лимитные ордера?`;
+            document.getElementById("closePosModal").classList.remove("hidden");
+        }
+        function closeClosePosModal() {
+            pendingCloseSymbol = null;
+            document.getElementById("closePosModal").classList.add("hidden");
+        }
+
         function showLiveConfirmation() {
             document.getElementById("livePasswordSection").classList.remove("hidden");
             document.getElementById("livePasswordInput").focus();
         }
-
         function hideLiveConfirmation() {
             document.getElementById("livePasswordSection").classList.add("hidden");
             document.getElementById("livePasswordInput").value = "";
         }
-
         async function confirmLiveMode() {
             const pwd = document.getElementById("livePasswordInput").value;
             await setTradingMode('LIVE', pwd);
+        }
+
+        function fmtPrice(v) {
+            const n = Number(v || 0);
+            if (!Number.isFinite(n) || n === 0) return "--";
+            if (n < 1) return n.toFixed(5);
+            if (n < 10) return n.toFixed(4);
+            if (n < 1000) return n.toFixed(2);
+            return n.toFixed(1);
+        }
+
+        function fmtCooldown(sec) {
+            const s = Math.max(0, Math.round(Number(sec || 0)));
+            const m = Math.max(1, Math.ceil(s / 60));
+            if (m >= 60) return `${Math.floor(m / 60)}ч ${m % 60}м`;
+            return `${m}м`;
+        }
+
+        function focusSymbolChart(symbol) {
+            const sym = String(symbol || "").toUpperCase();
+            const sel = document.getElementById("chartSymbolSelect");
+            if (!sel || !sym) return;
+            const hasOpt = Array.from(sel.options).some(o => o.value === sym);
+            if (!hasOpt) {
+                const opt = document.createElement("option");
+                opt.value = sym;
+                opt.textContent = sym;
+                sel.appendChild(opt);
+            }
+            sel.value = sym;
+            loadCandleChart(true);
+            const sec = document.getElementById("chartsSection");
+            if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        // ======================= WS HEARTBEAT =======================
+
+        function updateFreshnessBadge() {
+            const b = document.getElementById("wsStatusBadge");
+            if (!b) return;
+            if (!wsConnected && lastDataTickMs === 0) {
+                b.textContent = "WS CONNECT";
+                b.className = "text-[10px] px-2 py-0.5 bg-signal-warn/15 text-signal-warn border border-signal-warn/45 uppercase tracking-widest tabular-nums";
+                return;
+            }
+            const ageSec = lastDataTickMs > 0 ? Math.max(0, Math.floor((Date.now() - lastDataTickMs) / 1000)) : 0;
+            if (!wsConnected) {
+                b.textContent = `RECONNECT • ${ageSec}s`;
+                b.className = "text-[10px] px-2 py-0.5 bg-vermilion/15 text-vermilion border border-vermilion/55 uppercase tracking-widest tabular-nums";
+            } else if (ageSec >= 10) {
+                b.textContent = `WS STALE • ${ageSec}s`;
+                b.className = "text-[10px] px-2 py-0.5 bg-signal-warn/15 text-signal-warn border border-signal-warn/45 uppercase tracking-widest tabular-nums";
+            } else {
+                b.textContent = `WS LIVE • ${ageSec}s`;
+                b.className = "text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest tabular-nums";
+            }
         }
 
         // ======================= DASHBOARD DATA & WS =======================
 
         function updateDashboardUI(data) {
             if (!data) return;
+            lastDataTickMs = Date.now();
+            updateFreshnessBadge();
+
+            if (data.version) {
+                const vb = document.getElementById("versionBadge");
+                if (vb) vb.textContent = `v${data.version}`;
+                const ft = document.getElementById("footerVersionText");
+                if (ft) ft.textContent = `BYBIT BOT v${data.version} • SWISS / BAUHAUS EDITION`;
+            }
+
             const prevShadowMode = latestStatusData ? Boolean(latestStatusData.shadow_mode) : null;
             latestStatusData = data;
             const expLink = document.getElementById("exportCsvLink");
             if (expLink) {
                 expLink.href = data.shadow_mode ? "/api/trades/export?format=csv&include_shadow=true" : "/api/trades/export?format=csv";
+            }
+            const expJsonLink = document.getElementById("exportJsonLink");
+            if (expJsonLink) {
+                expJsonLink.href = data.shadow_mode ? "/api/trades/export?format=json&include_shadow=true" : "/api/trades/export?format=json";
             }
             if (prevShadowMode !== Boolean(data.shadow_mode)) {
                 refreshTradesLog();
@@ -874,11 +1214,29 @@
                 dot.className = "w-2.5 h-2.5 bg-signal-up pulse-dot shrink-0";
             }
 
-            // 3. Balance & Equity
+            // 3. Balance, Equity & Distance to Peak (Cream Card)
             const balVal = Number(data.balance || 0);
             const eqVal = Number(data.equity || 0);
+            const peakVal = Math.max(eqVal, Number(data.peak_equity || 0));
             document.getElementById("walletBalance").textContent = balVal.toFixed(2) + " USDT";
             document.getElementById("equityBalance").textContent = "Equity: " + eqVal.toFixed(2) + " USDT";
+            const peakTextEl = document.getElementById("peakEquityText");
+            const peakBarFill = document.getElementById("peakBarFill");
+            const peakRatioLabel = document.getElementById("peakRatioLabel");
+            if (peakTextEl) {
+                peakTextEl.textContent = peakVal > 0 ? `Peak: ${peakVal.toFixed(2)} USDT` : "Peak: -- USDT";
+            }
+            if (peakVal > 0) {
+                const ratioPct = Math.min(100, Math.max(0, (eqVal / peakVal) * 100));
+                const ddPct = Math.max(0, ((peakVal - eqVal) / peakVal) * 100);
+                if (peakBarFill) {
+                    peakBarFill.style.width = `${ratioPct.toFixed(1)}%`;
+                    peakBarFill.className = "h-full transition-all duration-300 " + (ddPct >= 6 ? "bg-vermilion" : "bg-obsidian");
+                }
+                if (peakRatioLabel) {
+                    peakRatioLabel.textContent = ddPct > 0.05 ? `ОТ ПИКА: -${ddPct.toFixed(2)}%` : "НА ПИКЕ (ATH)";
+                }
+            }
 
             // 4. Unrealized PnL
             const uPnl = document.getElementById("unrealizedPnl");
@@ -920,7 +1278,7 @@
                 peakEl.className = "text-[10px] mt-0.5 tabular-nums " + (ddPause ? "text-vermilion font-semibold" : (rScale < 1.0 ? "text-signal-warn" : "text-cream-dim"));
             }
 
-            // 6. Positions Count, Heat Bar & Dynamic Symbols List
+            // 6. Positions Count, Heat Bar & Shadow Badge
             document.getElementById("activePosCount").textContent = `${data.open_positions_count} / ${data.max_positions}`;
             document.getElementById("posCountBadge").textContent = data.open_positions_count;
             document.getElementById("strategyInfo").textContent = `${data.strategy} (x${data.leverage})`;
@@ -949,66 +1307,236 @@
                 }
             }
 
-            const regEl = document.getElementById("regimeSummaryText");
-            if (regEl) {
-                const rs = data.regime_summary || {};
-                const parts = [];
-                if (rs.btc_close) parts.push(`BTC ${Number(rs.btc_close).toFixed(0)}`);
-                if (rs.trend && rs.trend !== "unknown") parts.push(String(rs.trend).toUpperCase());
-                if (rs.rsi !== undefined && rs.rsi !== null) parts.push(`RSI ${Number(rs.rsi).toFixed(0)}`);
-                if (rs.realized_vol !== undefined && rs.realized_vol !== null) parts.push(`VOL ${Number(rs.realized_vol).toFixed(0)}%`);
-                if (rs.funding_zscore !== undefined && rs.funding_zscore !== null) parts.push(`FZ ${Number(rs.funding_zscore).toFixed(2)}`);
-                if (rs.oi_change_pct !== undefined && rs.oi_change_pct !== null) parts.push(`OI ${Number(rs.oi_change_pct).toFixed(1)}%`);
-                if (rs.long_allowed !== undefined && rs.long_allowed !== null) parts.push(rs.long_allowed ? "L:OK" : "L:BLK");
-                if (rs.short_allowed !== undefined && rs.short_allowed !== null) parts.push(rs.short_allowed ? "S:OK" : "S:BLK");
-                if (data.shadow_status && !data.shadow_mode) parts.push(`SHADOW ${Number(data.shadow_status.equity || 0).toFixed(2)}$`);
-                regEl.textContent = parts.length > 0 ? parts.join("  →  ") : "ОЖИДАНИЕ ДАННЫХ РЕЖИМА РЫНКА";
-            }
+            // 7. Market Regime Structured Pipeline Strip
+            renderRegimePipeline(data.regime_summary || {}, data.shadow_status, Boolean(data.shadow_mode));
 
+            // 8. Cooldowns & Signal Scanner
+            renderCooldowns(data.cooldowns || {});
+            renderSignalScanner(data.signal_scanner || []);
+
+            // 9. Sync Symbol Dropdowns
             if (Array.isArray(data.symbols) && data.symbols.length > 0) {
-                const chartSel = document.getElementById("chartSymbolSelect");
-                if (chartSel) {
-                    const currentOpts = Array.from(chartSel.options).map(o => o.value).join(",");
-                    if (currentOpts !== data.symbols.join(",")) {
-                        const prevVal = chartSel.value;
-                        chartSel.replaceChildren();
-                        for (const s of data.symbols) {
-                            const opt = document.createElement("option");
-                            opt.value = String(s);
-                            opt.textContent = String(s);
-                            chartSel.appendChild(opt);
-                        }
-                        if (data.symbols.includes(prevVal)) chartSel.value = prevVal;
-                        loadCandleChart();
-                    }
-                }
-                const btSel = document.getElementById("btSymbol");
-                if (btSel) {
-                    const expectedBt = ["ALL", ...data.symbols].join(",");
-                    const currentBt = Array.from(btSel.options).map(o => o.value).join(",");
-                    if (currentBt !== expectedBt) {
-                        const prevBt = btSel.value;
-                        btSel.replaceChildren();
-                        const allOpt = document.createElement("option");
-                        allOpt.value = "ALL";
-                        allOpt.textContent = "Вся корзина (ALL)";
-                        btSel.appendChild(allOpt);
-                        for (const s of data.symbols) {
-                            const opt = document.createElement("option");
-                            opt.value = String(s);
-                            opt.textContent = String(s);
-                            btSel.appendChild(opt);
-                        }
-                        if (prevBt === "ALL" || data.symbols.includes(prevBt)) btSel.value = prevBt;
-                    }
-                }
+                syncSymbolSelect("chartSymbolSelect", data.symbols, null, true);
+                syncSymbolSelect("btSymbol", data.symbols, { value: "ALL", label: "Вся корзина (ALL)" }, false);
+                syncSymbolSelect("tradesSymbolFilter", data.symbols, { value: "", label: "ВСЕ ПАРЫ" }, false);
             }
 
-            // 7. Render Positions Table
+            // 10. Render Positions (Desktop + Mobile) & Chart Markers
             renderPositionsTable(data.positions || []);
-
-            // 8. Update Chart Markers if active position matches selected chart symbol
             updateChartPriceLines();
+            updateChartHeaderPrice();
+        }
+
+        function syncSymbolSelect(elId, symbols, headOpt, reloadChartOnDiff) {
+            const sel = document.getElementById(elId);
+            if (!sel) return;
+            const expected = headOpt ? [headOpt.value, ...symbols].join(",") : symbols.join(",");
+            const current = Array.from(sel.options).map(o => o.value).join(",");
+            if (current === expected) return;
+            const prevVal = sel.value;
+            sel.replaceChildren();
+            if (headOpt) {
+                const o = document.createElement("option");
+                o.value = headOpt.value;
+                o.textContent = headOpt.label;
+                sel.appendChild(o);
+            }
+            for (const s of symbols) {
+                const opt = document.createElement("option");
+                opt.value = String(s);
+                opt.textContent = String(s);
+                sel.appendChild(opt);
+            }
+            if ((headOpt && prevVal === headOpt.value) || symbols.includes(prevVal)) {
+                sel.value = prevVal;
+            }
+            if (reloadChartOnDiff) loadCandleChart(true);
+        }
+
+        function renderRegimePipeline(rs, shadowStatus, isShadowMode) {
+            const wrap = document.getElementById("regimePillsWrap");
+            if (!wrap) return;
+            wrap.replaceChildren();
+
+            const items = [];
+            if (rs.btc_close) items.push({ text: `BTC ${Number(rs.btc_close).toFixed(0)}`, kind: "main" });
+            if (rs.trend && rs.trend !== "unknown") items.push({ text: String(rs.trend).toUpperCase(), kind: "main" });
+            if (rs.rsi !== undefined && rs.rsi !== null) items.push({ text: `RSI ${Number(rs.rsi).toFixed(0)}`, kind: "meta" });
+            if (rs.realized_vol !== undefined && rs.realized_vol !== null) items.push({ text: `VOL ${Number(rs.realized_vol).toFixed(0)}%`, kind: "meta" });
+            if (rs.funding_zscore !== undefined && rs.funding_zscore !== null) items.push({ text: `FZ ${Number(rs.funding_zscore).toFixed(2)}`, kind: "meta" });
+            if (rs.oi_change_pct !== undefined && rs.oi_change_pct !== null) items.push({ text: `OI ${Number(rs.oi_change_pct).toFixed(1)}%`, kind: "meta" });
+            if (rs.long_allowed !== undefined && rs.long_allowed !== null) {
+                items.push({ text: rs.long_allowed ? "LONG: OK" : "LONG: BLK", kind: rs.long_allowed ? "ok" : "blk" });
+            }
+            if (rs.short_allowed !== undefined && rs.short_allowed !== null) {
+                items.push({ text: rs.short_allowed ? "SHORT: OK" : "SHORT: BLK", kind: rs.short_allowed ? "ok" : "blk" });
+            }
+            if (shadowStatus && !isShadowMode) {
+                items.push({ text: `SHADOW ${Number(shadowStatus.equity || 0).toFixed(2)}$`, kind: "meta" });
+            }
+
+            if (items.length === 0) {
+                const span = document.createElement("span");
+                span.id = "regimeSummaryText";
+                span.className = "font-impact text-lg sm:text-2xl font-bold uppercase tracking-wide text-cream leading-snug";
+                span.textContent = "ОЖИДАНИЕ ДАННЫХ РЕЖИМА РЫНКА";
+                wrap.appendChild(span);
+                return;
+            }
+
+            // Keep #regimeSummaryText for programmatic compatibility
+            const hiddenSummary = document.createElement("span");
+            hiddenSummary.id = "regimeSummaryText";
+            hiddenSummary.className = "sr-only";
+            hiddenSummary.textContent = items.map(i => i.text).join(" → ");
+            wrap.appendChild(hiddenSummary);
+
+            items.forEach((it, idx) => {
+                if (idx > 0 && it.kind !== "ok" && it.kind !== "blk") {
+                    const arrow = document.createElement("span");
+                    arrow.className = "text-obsidian/60 font-bold text-sm";
+                    arrow.textContent = "→";
+                    wrap.appendChild(arrow);
+                }
+                const el = document.createElement("span");
+                if (it.kind === "main") {
+                    el.className = "font-impact text-lg sm:text-2xl font-bold uppercase tracking-wide text-cream";
+                } else if (it.kind === "ok") {
+                    el.className = "px-2.5 py-1 bg-obsidian text-signal-up border border-obsidian font-mono font-bold text-[11px] uppercase tracking-wider";
+                } else if (it.kind === "blk") {
+                    el.className = "px-2.5 py-1 bg-obsidian text-cream border-2 border-cream font-mono font-bold text-[11px] uppercase tracking-wider";
+                } else {
+                    el.className = "font-impact text-base sm:text-xl font-bold uppercase tracking-wide text-obsidian";
+                }
+                el.textContent = it.text;
+                wrap.appendChild(el);
+            });
+        }
+
+        function renderCooldowns(cooldowns) {
+            const banner = document.getElementById("cooldownBanner");
+            const wrap = document.getElementById("cooldownChipsWrap");
+            if (!banner || !wrap) return;
+            const entries = Object.entries(cooldowns || {}).filter(([, sec]) => Number(sec || 0) > 0);
+            wrap.replaceChildren();
+            if (entries.length === 0) {
+                banner.classList.add("hidden");
+                return;
+            }
+            banner.classList.remove("hidden");
+            for (const [key, sec] of entries) {
+                const chip = document.createElement("span");
+                chip.className = "px-2 py-0.5 bg-obsidian border border-signal-warn/60 text-signal-warn text-[11px] font-mono tabular-nums";
+                const label = key === "__PORTFOLIO__" ? "ПОРТФЕЛЬ" : String(key);
+                chip.textContent = `${label}: ${fmtCooldown(sec)}`;
+                wrap.appendChild(chip);
+            }
+        }
+
+        function renderSignalScanner(items) {
+            const grid = document.getElementById("signalScannerGrid");
+            if (!grid) return;
+            grid.replaceChildren();
+
+            if (!Array.isArray(items) || items.length === 0) {
+                const empty = document.createElement("div");
+                empty.className = "col-span-full swiss-panel p-4 text-center text-[11px] uppercase tracking-[0.12em] text-cream-dim";
+                empty.textContent = "Ожидание данных сканера сигналов...";
+                grid.appendChild(empty);
+                return;
+            }
+
+            const selectedSym = document.getElementById("chartSymbolSelect")?.value || "";
+
+            for (const it of items) {
+                const sym = String(it.symbol || "");
+                const isSelected = sym === selectedSym;
+                const card = document.createElement("button");
+                card.type = "button";
+                card.className = `swiss-panel text-left p-3 transition hover:border-cream/60 flex flex-col justify-between gap-2 ${isSelected ? "border-vermilion bg-obsidian-elevated" : ""}`;
+                card.addEventListener("click", () => focusSymbolChart(sym));
+
+                // Top Row: Symbol + 24h %
+                const top = document.createElement("div");
+                top.className = "flex items-center justify-between gap-1";
+                const symEl = document.createElement("span");
+                symEl.className = "font-bold text-xs text-cream tracking-wider";
+                symEl.textContent = sym.replace("USDT", "");
+                top.appendChild(symEl);
+
+                const chgEl = document.createElement("span");
+                const chg = it.change_24h_pct;
+                if (typeof chg === "number") {
+                    chgEl.className = `text-[10px] font-mono tabular-nums ${chg >= 0 ? "text-signal-up" : "text-vermilion"}`;
+                    chgEl.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%`;
+                } else {
+                    chgEl.className = "text-[10px] text-cream-dim";
+                    chgEl.textContent = "--";
+                }
+                top.appendChild(chgEl);
+                card.appendChild(top);
+
+                // Price + 1H/4H Trends
+                const mid = document.createElement("div");
+                mid.className = "space-y-1";
+                const pxEl = document.createElement("div");
+                pxEl.className = "font-impact text-lg leading-none text-cream tabular-nums";
+                pxEl.textContent = fmtPrice(it.price);
+                mid.appendChild(pxEl);
+
+                const trRow = document.createElement("div");
+                trRow.className = "flex items-center justify-between text-[10px] font-mono";
+                const t1 = document.createElement("span");
+                const trStr = String(it.trend || "--");
+                t1.className = trStr === "BULL" ? "text-signal-up font-bold" : (trStr === "BEAR" ? "text-vermilion font-bold" : "text-cream-dim");
+                t1.textContent = `ST:${trStr}`;
+                const t4 = document.createElement("span");
+                const htf = String(it.htf_trend || "--").toUpperCase();
+                const htfArrow = htf === "BULLISH" ? "4H↑" : (htf === "BEARISH" ? "4H↓" : "4H·");
+                t4.className = htf === "BULLISH" ? "text-signal-up" : (htf === "BEARISH" ? "text-vermilion" : "text-cream-dim");
+                t4.textContent = htfArrow;
+                trRow.appendChild(t1);
+                trRow.appendChild(t4);
+                mid.appendChild(trRow);
+
+                // ADX & ST Distance
+                const indRow = document.createElement("div");
+                indRow.className = "flex items-center justify-between text-[10px] text-cream-muted tabular-nums";
+                const adxSpan = document.createElement("span");
+                const adxVal = it.adx;
+                const adxTh = Number(it.adx_threshold || 18);
+                if (typeof adxVal === "number") {
+                    adxSpan.className = adxVal < adxTh ? "text-signal-warn" : "text-cream-muted";
+                    adxSpan.textContent = `ADX ${adxVal.toFixed(0)}`;
+                } else {
+                    adxSpan.textContent = "ADX --";
+                }
+                const distSpan = document.createElement("span");
+                if (typeof it.st_dist_pct === "number") {
+                    distSpan.textContent = `Δ${it.st_dist_pct >= 0 ? "+" : ""}${it.st_dist_pct.toFixed(1)}%`;
+                } else if (typeof it.rsi === "number") {
+                    distSpan.textContent = `RSI ${it.rsi.toFixed(0)}`;
+                } else {
+                    distSpan.textContent = "--";
+                }
+                indRow.appendChild(adxSpan);
+                indRow.appendChild(distSpan);
+                mid.appendChild(indRow);
+                card.appendChild(mid);
+
+                // Status Badge
+                const st = document.createElement("div");
+                const code = String(it.status_code || "WATCH");
+                let stCls = "bg-obsidian text-cream-muted border-obsidian-line";
+                if (code === "IN_POS" || code === "SIGNAL_LONG") stCls = "bg-signal-up/15 text-signal-up border-signal-up/50 font-bold";
+                else if (code === "SIGNAL_SHORT" || code === "REGIME_BLK" || code === "BLOCKED") stCls = "bg-vermilion/15 text-vermilion border-vermilion/55 font-bold";
+                else if (code === "COOLDOWN" || code === "LOW_ADX" || code === "PAUSED") stCls = "bg-signal-warn/15 text-signal-warn border-signal-warn/50 font-semibold";
+                st.className = `text-[9px] uppercase tracking-[0.08em] px-1.5 py-1 border text-center truncate ${stCls}`;
+                st.textContent = String(it.status_text || "ОЖИДАНИЕ");
+                card.appendChild(st);
+
+                grid.appendChild(card);
+            }
         }
 
         function _makeCell(text, clsName = "") {
@@ -1020,7 +1548,10 @@
 
         function renderPositionsTable(positions) {
             const tbody = document.getElementById("positionsTableBody");
+            const mobileWrap = document.getElementById("positionsMobileCards");
             tbody.replaceChildren();
+            if (mobileWrap) mobileWrap.replaceChildren();
+
             if (!positions || positions.length === 0) {
                 const tr = document.createElement("tr");
                 const td = document.createElement("td");
@@ -1029,19 +1560,38 @@
                 td.textContent = "Нет открытых позиций";
                 tr.appendChild(td);
                 tbody.appendChild(tr);
+
+                if (mobileWrap) {
+                    const emptyCard = document.createElement("div");
+                    emptyCard.className = "swiss-panel p-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
+                    emptyCard.textContent = "Нет открытых позиций";
+                    mobileWrap.appendChild(emptyCard);
+                }
                 return;
             }
 
             for (const p of positions) {
-                const tr = document.createElement("tr");
-                tr.className = "hover:bg-cream/[0.03] transition";
+                const symStr = String(p.symbol || "");
+                const isLong = String(p.side || "").toLowerCase() === "buy" || String(p.side || "").toLowerCase() === "long";
+                const pnlVal = Number(p.pnl || 0);
+                const pnlPctVal = Number(p.pnl_pct || 0);
+                const pnlSign = pnlVal >= 0 ? "+" : "";
+                const pnlColor = pnlVal >= 0 ? "text-signal-up" : "text-vermilion";
 
-                tr.appendChild(_makeCell(String(p.symbol || ""), "px-4 py-3 font-bold text-cream tracking-wider"));
+                // --- Desktop Row (clickable -> open chart) ---
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-cream/[0.04] transition cursor-pointer";
+                tr.title = `Открыть график ${symStr}`;
+                tr.addEventListener("click", (e) => {
+                    if (e.target && e.target.closest("button")) return;
+                    focusSymbolChart(symStr);
+                });
+
+                tr.appendChild(_makeCell(symStr, "px-4 py-3 font-bold text-cream tracking-wider"));
 
                 const sideTd = document.createElement("td");
                 sideTd.className = "px-4 py-3";
                 const sideSpan = document.createElement("span");
-                const isLong = String(p.side || "").toLowerCase() === "buy" || String(p.side || "").toLowerCase() === "long";
                 sideSpan.className = isLong
                     ? "bg-signal-up/15 text-signal-up border border-signal-up/45 px-2 py-0.5 font-bold uppercase text-[10px] tracking-widest"
                     : "bg-vermilion/15 text-vermilion border border-vermilion/55 px-2 py-0.5 font-bold uppercase text-[10px] tracking-widest";
@@ -1081,10 +1631,6 @@
                 slTpTd.appendChild(tpDiv);
                 tr.appendChild(slTpTd);
 
-                const pnlVal = Number(p.pnl || 0);
-                const pnlPctVal = Number(p.pnl_pct || 0);
-                const pnlSign = pnlVal >= 0 ? "+" : "";
-                const pnlColor = pnlVal >= 0 ? "text-signal-up" : "text-vermilion";
                 const pnlTd = document.createElement("td");
                 pnlTd.className = `px-4 py-3 font-mono font-bold tabular-nums ${pnlColor}`;
                 const pnlUsdDiv = document.createElement("div");
@@ -1101,12 +1647,69 @@
                 const closeBtn = document.createElement("button");
                 closeBtn.className = "px-3 py-1 bg-vermilion/15 hover:bg-vermilion border border-vermilion/60 text-vermilion hover:text-cream text-[10px] uppercase tracking-[0.1em] font-bold transition";
                 closeBtn.textContent = "Закрыть";
-                const symStr = String(p.symbol || "");
                 closeBtn.addEventListener("click", () => closeSinglePosition(symStr));
                 actTd.appendChild(closeBtn);
                 tr.appendChild(actTd);
 
                 tbody.appendChild(tr);
+
+                // --- Mobile Card (< 640px) ---
+                if (mobileWrap) {
+                    const mCard = document.createElement("div");
+                    mCard.className = "swiss-panel p-3.5 space-y-2.5";
+
+                    const mHead = document.createElement("div");
+                    mHead.className = "flex items-center justify-between";
+                    const mLeft = document.createElement("div");
+                    mLeft.className = "flex items-center gap-2";
+                    const mSym = document.createElement("span");
+                    mSym.className = "font-impact text-lg text-cream tracking-wide";
+                    mSym.textContent = symStr;
+                    const mSide = document.createElement("span");
+                    mSide.className = isLong
+                        ? "bg-signal-up/15 text-signal-up border border-signal-up/45 px-1.5 py-0.5 text-[10px] font-bold uppercase"
+                        : "bg-vermilion/15 text-vermilion border border-vermilion/55 px-1.5 py-0.5 text-[10px] font-bold uppercase";
+                    mSide.textContent = isLong ? "LONG" : "SHORT";
+                    mLeft.appendChild(mSym);
+                    mLeft.appendChild(mSide);
+
+                    const mPnl = document.createElement("div");
+                    mPnl.className = `text-right font-mono font-bold tabular-nums text-xs ${pnlColor}`;
+                    mPnl.textContent = `${pnlSign}${pnlVal.toFixed(2)}$ (${pnlSign}${pnlPctVal.toFixed(1)}%)`;
+                    mHead.appendChild(mLeft);
+                    mHead.appendChild(mPnl);
+                    mCard.appendChild(mHead);
+
+                    const mMeta = document.createElement("div");
+                    mMeta.className = "grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums border-t border-obsidian-line pt-2";
+                    const mCol1 = document.createElement("div");
+                    mCol1.className = "text-cream-muted";
+                    mCol1.textContent = `Вход: ${p.entry_price ?? "--"} • Qty: ${p.size ?? "--"}`;
+                    const mCol2 = document.createElement("div");
+                    mCol2.className = "text-right";
+                    mCol2.textContent = `SL: ${p.stop_loss || "--"} / TP: ${p.take_profit || "--"}`;
+                    mMeta.appendChild(mCol1);
+                    mMeta.appendChild(mCol2);
+                    mCard.appendChild(mMeta);
+
+                    const mBtns = document.createElement("div");
+                    mBtns.className = "flex items-center gap-2 pt-1";
+                    const chartBtn = document.createElement("button");
+                    chartBtn.type = "button";
+                    chartBtn.className = "flex-1 py-1.5 bg-obsidian border border-obsidian-line text-cream text-[10px] uppercase tracking-wider font-semibold";
+                    chartBtn.textContent = "График";
+                    chartBtn.addEventListener("click", () => focusSymbolChart(symStr));
+                    const mClose = document.createElement("button");
+                    mClose.type = "button";
+                    mClose.className = "flex-1 py-1.5 bg-vermilion/15 border border-vermilion/60 text-vermilion text-[10px] uppercase tracking-wider font-bold";
+                    mClose.textContent = "Закрыть";
+                    mClose.addEventListener("click", () => closeSinglePosition(symStr));
+                    mBtns.appendChild(chartBtn);
+                    mBtns.appendChild(mClose);
+                    mCard.appendChild(mBtns);
+
+                    mobileWrap.appendChild(mCard);
+                }
             }
         }
 
@@ -1122,43 +1725,134 @@
             }
         }
 
+        // ======================= TRADES LOG & FILTERS =======================
+
+        function setTradeOutcomeFilter(mode) {
+            tradeOutcomeFilter = mode;
+            const wrap = document.getElementById("tradesOutcomeFilters");
+            if (wrap) {
+                for (const btn of wrap.querySelectorAll("button[data-filter]")) {
+                    const active = btn.dataset.filter === mode;
+                    btn.className = active
+                        ? "px-2 py-1 bg-cream text-obsidian font-bold transition"
+                        : "px-2 py-1 text-cream-muted hover:text-cream transition";
+                }
+            }
+            renderTradesLog();
+        }
+
         async function refreshTradesLog() {
             try {
-                const url = latestStatusData?.shadow_mode ? "/api/trades?only_shadow=true" : "/api/trades";
-                const res = await fetch(url);
+                const symVal = document.getElementById("tradesSymbolFilter")?.value || "";
+                const params = new URLSearchParams();
+                params.set("limit", "100");
+                if (latestStatusData?.shadow_mode) params.set("only_shadow", "true");
+                if (symVal) params.set("symbol", symVal);
+                const res = await fetch(`/api/trades?${params.toString()}`);
                 if (!res.ok) return;
-                const trades = await res.json();
-                const tbody = document.getElementById("tradesTableBody");
-                tbody.replaceChildren();
-
-                if (!trades || trades.length === 0) {
-                    const tr = document.createElement("tr");
-                    const td = document.createElement("td");
-                    td.colSpan = 6;
-                    td.className = "px-3 py-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
-                    td.textContent = "Сделок пока нет";
-                    tr.appendChild(td);
-                    tbody.appendChild(tr);
-                    return;
-                }
-
-                for (const t of trades) {
-                    const pnlVal = typeof t.pnl_pct === "number" ? t.pnl_pct : 0;
-                    const pnlColor = pnlVal > 0 ? "text-signal-up" : (pnlVal < 0 ? "text-vermilion" : "text-cream-muted");
-                    const pnlText = pnlVal !== 0 ? (pnlVal > 0 ? "+" : "") + pnlVal.toFixed(2) + "%" : (t.pnl || "--");
-
-                    const tr = document.createElement("tr");
-                    tr.className = "hover:bg-cream/[0.03] transition";
-                    tr.appendChild(_makeCell(String(t.time || t.timestamp || "--"), "px-3 py-2 text-cream-muted font-mono tabular-nums whitespace-nowrap"));
-                    tr.appendChild(_makeCell(String(t.symbol || "--"), "px-3 py-2 font-bold text-cream whitespace-nowrap"));
-                    tr.appendChild(_makeCell(String(t.event || t.action || "--"), "px-3 py-2 text-cream/90 whitespace-nowrap"));
-                    tr.appendChild(_makeCell(String(t.price || "--"), "px-3 py-2 font-mono tabular-nums text-cream whitespace-nowrap"));
-                    tr.appendChild(_makeCell(String(pnlText), `px-3 py-2 font-mono font-bold tabular-nums whitespace-nowrap ${pnlColor}`));
-                    tr.appendChild(_makeCell(String(t.raw || t.details || ""), "px-3 py-2 text-cream-muted truncate max-w-xs"));
-                    tbody.appendChild(tr);
-                }
+                allLoadedTrades = await res.json();
+                renderTradesLog();
             } catch (err) {
                 console.error("Ошибка загрузки логов:", err);
+            }
+        }
+
+        function renderTradesLog() {
+            const tbody = document.getElementById("tradesTableBody");
+            const mobileWrap = document.getElementById("tradesMobileCards");
+            const cntEl = document.getElementById("tradesFilteredCount");
+            tbody.replaceChildren();
+            if (mobileWrap) mobileWrap.replaceChildren();
+
+            const filtered = (allLoadedTrades || []).filter((t) => {
+                const pnlVal = typeof t.pnl_pct === "number" ? t.pnl_pct : 0;
+                const netVal = typeof t.net_pnl_usdt === "number" ? t.net_pnl_usdt : null;
+                const ev = String(t.event || t.action || "").toUpperCase();
+                if (tradeOutcomeFilter === "profit") {
+                    return t.is_profit === true || (netVal !== null ? netVal > 0 : pnlVal > 0);
+                }
+                if (tradeOutcomeFilter === "loss") {
+                    return t.is_profit === false || (netVal !== null ? netVal < 0 : pnlVal < 0);
+                }
+                if (tradeOutcomeFilter === "closes") {
+                    return ev.includes("ЗАКРЫТ") || ev.includes("TP") || ev.includes("TIME_STOP") || ev.includes("СТОП");
+                }
+                return true;
+            });
+
+            if (cntEl) cntEl.textContent = `(${filtered.length})`;
+
+            if (filtered.length === 0) {
+                const tr = document.createElement("tr");
+                const td = document.createElement("td");
+                td.colSpan = 6;
+                td.className = "px-3 py-5 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
+                td.textContent = "Сделок по фильтру нет";
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+
+                if (mobileWrap) {
+                    const empty = document.createElement("div");
+                    empty.className = "swiss-panel p-4 text-center text-cream-dim uppercase tracking-[0.12em] text-[11px]";
+                    empty.textContent = "Сделок по фильтру нет";
+                    mobileWrap.appendChild(empty);
+                }
+                return;
+            }
+
+            for (const t of filtered) {
+                const pnlVal = typeof t.pnl_pct === "number" ? t.pnl_pct : 0;
+                const pnlColor = pnlVal > 0 ? "text-signal-up" : (pnlVal < 0 ? "text-vermilion" : "text-cream-muted");
+                const pnlText = t.pnl ? String(t.pnl) : (pnlVal !== 0 ? `${pnlVal > 0 ? "+" : ""}${pnlVal.toFixed(2)}%` : "--");
+                const sym = String(t.symbol || "--");
+
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-cream/[0.03] transition cursor-pointer";
+                tr.addEventListener("click", () => { if (sym && sym !== "--") focusSymbolChart(sym); });
+                tr.appendChild(_makeCell(String(t.time || t.timestamp || "--"), "px-3 py-2 text-cream-muted font-mono tabular-nums whitespace-nowrap"));
+                tr.appendChild(_makeCell(sym, "px-3 py-2 font-bold text-cream whitespace-nowrap"));
+                tr.appendChild(_makeCell(String(t.event || t.action || "--"), "px-3 py-2 text-cream/90 whitespace-nowrap"));
+                tr.appendChild(_makeCell(String(t.price || "--"), "px-3 py-2 font-mono tabular-nums text-cream whitespace-nowrap"));
+                tr.appendChild(_makeCell(pnlText, `px-3 py-2 font-mono font-bold tabular-nums whitespace-nowrap ${pnlColor}`));
+                tr.appendChild(_makeCell(String(t.raw || t.details || ""), "px-3 py-2 text-cream-muted truncate max-w-xs"));
+                tbody.appendChild(tr);
+
+                if (mobileWrap) {
+                    const mc = document.createElement("div");
+                    mc.className = "swiss-panel p-3 space-y-1";
+                    mc.addEventListener("click", () => { if (sym && sym !== "--") focusSymbolChart(sym); });
+
+                    const r1 = document.createElement("div");
+                    r1.className = "flex items-center justify-between text-xs";
+                    const l1 = document.createElement("span");
+                    l1.className = "font-bold text-cream";
+                    l1.textContent = `${sym} • ${String(t.event || t.action || "--")}`;
+                    const p1 = document.createElement("span");
+                    p1.className = `font-mono font-bold tabular-nums ${pnlColor}`;
+                    p1.textContent = pnlText;
+                    r1.appendChild(l1);
+                    r1.appendChild(p1);
+                    mc.appendChild(r1);
+
+                    const r2 = document.createElement("div");
+                    r2.className = "flex items-center justify-between text-[10px] text-cream-muted font-mono";
+                    const tm = document.createElement("span");
+                    tm.textContent = String(t.time || t.timestamp || "--");
+                    const px = document.createElement("span");
+                    px.textContent = t.price ? `@ ${t.price}` : "";
+                    r2.appendChild(tm);
+                    r2.appendChild(px);
+                    mc.appendChild(r2);
+
+                    const det = String(t.raw || t.details || "");
+                    if (det) {
+                        const r3 = document.createElement("div");
+                        r3.className = "text-[10px] text-cream-dim truncate";
+                        r3.textContent = det;
+                        mc.appendChild(r3);
+                    }
+                    mobileWrap.appendChild(mc);
+                }
             }
         }
 
@@ -1171,14 +1865,12 @@
             try {
                 ws = new WebSocket(wsUrl);
                 ws.onopen = () => {
-                    const b = document.getElementById("wsStatusBadge");
-                    if (b) {
-                        b.textContent = "WS LIVE";
-                        b.className = "text-[10px] px-2 py-0.5 bg-signal-up/10 text-signal-up border border-signal-up/35 uppercase tracking-widest hidden sm:inline-block";
-                    }
+                    wsConnected = true;
+                    updateFreshnessBadge();
                 };
                 ws.onmessage = (event) => {
                     try {
+                        wsConnected = true;
                         const data = JSON.parse(event.data);
                         updateDashboardUI(data);
                     } catch (e) {
@@ -1186,11 +1878,8 @@
                     }
                 };
                 ws.onclose = () => {
-                    const b = document.getElementById("wsStatusBadge");
-                    if (b) {
-                        b.textContent = "WS RECONNECT";
-                        b.className = "text-[10px] px-2 py-0.5 bg-signal-warn/15 text-signal-warn border border-signal-warn/45 uppercase tracking-widest hidden sm:inline-block";
-                    }
+                    wsConnected = false;
+                    updateFreshnessBadge();
                     setTimeout(initWebSocket, 3000);
                 };
                 ws.onerror = () => {
@@ -1207,9 +1896,10 @@
             try {
                 const res = await fetch("/api/pause", { method: "POST" });
                 const d = await res.json();
+                showToast(d.is_paused ? "Бот переведён на ПАУЗУ" : "Бот возобновил работу", d.is_paused ? "warn" : "success");
                 refreshData();
             } catch (err) {
-                alert("Ошибка паузы: " + err);
+                showToast("Ошибка паузы: " + err, "error");
             }
         }
 
@@ -1218,22 +1908,25 @@
                 closePanicModal();
                 const res = await fetch("/api/panic", { method: "POST" });
                 const d = await res.json();
-                alert(d.message || "Команда Panic выполнена");
+                showToast(d.message || "Команда Panic выполнена", d.status === "ok" ? "warn" : "error");
                 refreshData();
             } catch (err) {
-                alert("Ошибка выполнения Panic: " + err);
+                showToast("Ошибка выполнения Panic: " + err, "error");
             }
         }
 
-        async function closeSinglePosition(symbol) {
-            if (!confirm(`Закрыть позицию по ${symbol} по рынку?`)) return;
+        async function executeCloseSinglePosition() {
+            const symbol = pendingCloseSymbol;
+            closeClosePosModal();
+            if (!symbol) return;
             try {
                 const res = await fetch(`/api/close_position?symbol=${encodeURIComponent(symbol)}`, { method: "POST" });
                 const d = await res.json();
-                alert(d.message || "Позиция закрыта");
+                showToast(d.message || `Позиция ${symbol} закрыта`, d.status === "ok" ? "success" : "error");
                 refreshData();
+                refreshTradesLog();
             } catch (err) {
-                alert("Ошибка закрытия позиции: " + err);
+                showToast("Ошибка закрытия позиции: " + err, "error");
             }
         }
 
@@ -1246,18 +1939,71 @@
                 const res = await fetch(url, { method: "POST" });
                 const d = await res.json();
                 if (!res.ok) {
-                    alert(d.detail || d.message || "Ошибка переключения режима");
+                    showToast(d.detail || d.message || "Ошибка переключения режима", "error");
                     return;
                 }
                 closeModeModal();
-                alert(d.message || "Режим успешно изменен");
+                showToast(d.message || `Режим изменён на ${mode}`, "success");
                 refreshData();
             } catch (err) {
-                alert("Ошибка переключения режима: " + err);
+                showToast("Ошибка переключения режима: " + err, "error");
             }
         }
 
         // ======================= CHARTS (TradingView Lightweight) =======================
+
+        function setChartInterval(tf) {
+            const sel = document.getElementById("chartIntervalSelect");
+            if (sel) sel.value = tf;
+            const wrap = document.getElementById("tfButtonsWrap");
+            if (wrap) {
+                for (const btn of wrap.querySelectorAll("button[data-tf]")) {
+                    const active = btn.dataset.tf === String(tf);
+                    btn.className = active
+                        ? "px-2 py-1 bg-cream text-obsidian font-bold transition"
+                        : "px-2 py-1 text-cream-muted hover:text-cream transition";
+                }
+            }
+            loadCandleChart(true);
+        }
+
+        function toggleChartMarkers() {
+            showChartMarkers = !showChartMarkers;
+            const btn = document.getElementById("toggleMarkersBtn");
+            if (btn) {
+                btn.textContent = showChartMarkers ? "▲ Сделки: ON" : "▲ Сделки: OFF";
+                btn.className = showChartMarkers
+                    ? "text-[10px] uppercase tracking-[0.1em] px-2 py-1 border border-vermilion bg-vermilion/15 text-cream font-bold transition"
+                    : "text-[10px] uppercase tracking-[0.1em] px-2 py-1 border border-obsidian-line bg-obsidian text-cream-muted transition";
+            }
+            if (!showChartMarkers && candleSeries) {
+                candleSeries.setMarkers([]);
+            } else {
+                loadChartTradeMarkers();
+            }
+        }
+
+        function updateChartHeaderPrice() {
+            const sym = document.getElementById("chartSymbolSelect")?.value || "";
+            const pxEl = document.getElementById("chartLivePrice");
+            const chgEl = document.getElementById("chartLiveChange");
+            if (!pxEl || !chgEl) return;
+
+            const scanItem = (latestStatusData?.signal_scanner || []).find(x => x.symbol === sym);
+            let livePx = scanItem?.price || 0;
+            let chgPct = typeof scanItem?.change_24h_pct === "number" ? scanItem.change_24h_pct : null;
+
+            if ((!livePx || livePx === 0) && cachedCandles.length > 0) {
+                livePx = cachedCandles[cachedCandles.length - 1].close;
+            }
+            pxEl.textContent = fmtPrice(livePx);
+            if (chgPct !== null) {
+                chgEl.textContent = `${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%`;
+                chgEl.className = `text-[10px] font-mono tabular-nums ${chgPct >= 0 ? "text-signal-up" : "text-vermilion"}`;
+            } else {
+                chgEl.textContent = "";
+            }
+        }
 
         function initCharts() {
             const candleContainer = document.getElementById("candlestickChartContainer");
@@ -1277,7 +2023,7 @@
                         vertLine: { color: 'rgba(230, 227, 218, 0.35)', labelBackgroundColor: '#EA3D24' },
                         horzLine: { color: 'rgba(230, 227, 218, 0.35)', labelBackgroundColor: '#EA3D24' }
                     },
-                    rightPriceScale: { borderColor: '#2D2C28' },
+                    rightPriceScale: { borderColor: '#2D2C28', scaleMargins: { top: 0.08, bottom: 0.22 } },
                     timeScale: { borderColor: '#2D2C28', timeVisible: true, secondsVisible: false }
                 });
                 candleSeries = candleChart.addCandlestickSeries({
@@ -1285,7 +2031,14 @@
                     borderUpColor: '#52D98E', borderDownColor: '#EA3D24',
                     wickUpColor: '#52D98E', wickDownColor: '#EA3D24'
                 });
-                loadCandleChart();
+                volumeSeries = candleChart.addHistogramSeries({
+                    priceFormat: { type: 'volume' },
+                    priceScaleId: ''
+                });
+                volumeSeries.priceScale().applyOptions({
+                    scaleMargins: { top: 0.80, bottom: 0 }
+                });
+                loadCandleChart(true);
             }
 
             const equityContainer = document.getElementById("equityChartContainer");
@@ -1319,25 +2072,113 @@
             window.addEventListener('resize', () => {
                 if (candleChart && candleContainer) candleChart.applyOptions({ width: candleContainer.clientWidth });
                 if (equityChart && equityContainer) equityChart.applyOptions({ width: equityContainer.clientWidth });
+                const btC = document.getElementById("btEquityChartContainer");
+                if (btEquityChart && btC && btC.clientWidth > 0) btEquityChart.applyOptions({ width: btC.clientWidth });
             });
         }
 
-        async function loadCandleChart() {
+        async function loadCandleChart(fitView = false) {
             if (!candleSeries) return;
             const sym = document.getElementById("chartSymbolSelect").value;
             const tf = document.getElementById("chartIntervalSelect").value;
             try {
-                const res = await fetch(`/api/candles?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}&limit=120`);
+                const res = await fetch(`/api/candles?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(tf)}&limit=140`);
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.length > 0) {
+                        cachedCandles = data;
                         candleSeries.setData(data);
-                        candleChart.timeScale().fitContent();
+                        if (volumeSeries) {
+                            const vols = data.map(c => ({
+                                time: c.time,
+                                value: Number(c.volume || 0),
+                                color: c.close >= c.open ? 'rgba(82, 217, 142, 0.28)' : 'rgba(234, 61, 36, 0.34)'
+                            }));
+                            volumeSeries.setData(vols);
+                        }
+                        if (fitView) candleChart.timeScale().fitContent();
                         updateChartPriceLines();
+                        updateChartHeaderPrice();
+                        if (latestStatusData?.signal_scanner) renderSignalScanner(latestStatusData.signal_scanner);
+                        if (showChartMarkers) loadChartTradeMarkers();
                     }
                 }
             } catch (err) {
                 console.error("Ошибка загрузки свечей:", err);
+            }
+        }
+
+        async function loadChartTradeMarkers() {
+            if (!candleSeries || !showChartMarkers || !cachedCandles || cachedCandles.length < 2) return;
+            const sym = document.getElementById("chartSymbolSelect").value;
+            try {
+                const params = new URLSearchParams({ symbol: sym, limit: "100" });
+                if (latestStatusData?.shadow_mode) params.set("only_shadow", "true");
+                const res = await fetch(`/api/trades?${params.toString()}`);
+                if (!res.ok) return;
+                const rows = await res.json();
+                if (!Array.isArray(rows) || rows.length === 0) {
+                    candleSeries.setMarkers([]);
+                    return;
+                }
+
+                const minT = cachedCandles[0].time;
+                const maxT = cachedCandles[cachedCandles.length - 1].time;
+                const step = Math.max(60, cachedCandles[1].time - cachedCandles[0].time);
+
+                const alignTime = (sec) => {
+                    let best = null;
+                    let bestDiff = Infinity;
+                    for (const c of cachedCandles) {
+                        const d = Math.abs(c.time - sec);
+                        if (d < bestDiff) {
+                            bestDiff = d;
+                            best = c.time;
+                        }
+                    }
+                    return bestDiff <= step * 1.5 ? best : null;
+                };
+
+                const markers = [];
+                for (const r of rows) {
+                    let tSec = Number(r.ts || 0);
+                    if (!tSec && r.timestamp) {
+                        const parsed = Date.parse(String(r.timestamp).replace(" ", "T"));
+                        if (Number.isFinite(parsed)) tSec = Math.floor(parsed / 1000);
+                    }
+                    if (!tSec || tSec < minT - step || tSec > maxT + step) continue;
+                    const barT = alignTime(tSec);
+                    if (!barT) continue;
+
+                    const act = String(r.action || r.event || "").toUpperCase();
+                    const det = String(r.details || r.raw || "").toUpperCase();
+                    const side = String(r.side || "").toUpperCase();
+
+                    if (act.includes("ОТКРЫТ") || act.includes("LONG") || act.includes("SHORT") || det.includes("ОТКРЫТ")) {
+                        const isLong = side === "BUY" || act.includes("LONG") || det.includes("LONG");
+                        markers.push({
+                            time: barT,
+                            position: isLong ? "belowBar" : "aboveBar",
+                            color: isLong ? "#52D98E" : "#EA3D24",
+                            shape: isLong ? "arrowUp" : "arrowDown",
+                            text: isLong ? "LONG" : "SHORT"
+                        });
+                    } else if (act.includes("ЗАКРЫТ") || act.includes("TIME_STOP") || act.includes("ЧАСТИЧНЫЙ TP")) {
+                        const prof = r.is_profit === true || Number(r.pnl_pct || 0) > 0;
+                        markers.push({
+                            time: barT,
+                            position: "aboveBar",
+                            color: prof ? "#E6E3DA" : "#EA3D24",
+                            shape: "circle",
+                            text: act.includes("ЧАСТИЧНЫЙ") ? "TP1" : "EXIT"
+                        });
+                    }
+                }
+
+                markers.sort((a, b) => a.time - b.time);
+                candleSeries.setMarkers(markers);
+            } catch (err) {
+                console.debug("Trade markers load skipped:", err);
             }
         }
 
@@ -1401,7 +2242,44 @@
             }
         }
 
-        // ======================= BACKTEST =======================
+        // ======================= BACKTEST (+ EQUITY CURVE) =======================
+
+        function renderBacktestEquityCurve(points, label) {
+            const container = document.getElementById("btEquityChartContainer");
+            const lbl = document.getElementById("btCurveLabel");
+            if (lbl) lbl.textContent = label || "MTM EQUITY";
+            if (!container || !window.LightweightCharts) return;
+
+            if (!btEquityChart) {
+                btEquityChart = LightweightCharts.createChart(container, {
+                    layout: {
+                        background: { color: '#121211' },
+                        textColor: '#A39F94',
+                        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+                    },
+                    grid: {
+                        vertLines: { color: 'rgba(230, 227, 218, 0.04)' },
+                        horzLines: { color: 'rgba(230, 227, 218, 0.08)' }
+                    },
+                    rightPriceScale: { borderColor: '#2D2C28' },
+                    timeScale: { borderColor: '#2D2C28', timeVisible: true, secondsVisible: false }
+                });
+                btEquitySeries = btEquityChart.addAreaSeries({
+                    topColor: 'rgba(234, 61, 36, 0.28)',
+                    bottomColor: 'rgba(234, 61, 36, 0.01)',
+                    lineColor: '#EA3D24',
+                    lineWidth: 2.5
+                });
+            }
+
+            if (Array.isArray(points) && points.length > 0) {
+                btEquitySeries.setData(points);
+                btEquityChart.applyOptions({ width: container.clientWidth });
+                btEquityChart.timeScale().fitContent();
+            } else {
+                btEquitySeries.setData([]);
+            }
+        }
 
         async function runBacktest() {
             const sym = document.getElementById("btSymbol").value;
@@ -1436,6 +2314,10 @@
                 document.getElementById("btResSharpe").textContent = data.sharpe_ratio.toFixed(2);
                 document.getElementById("btResTrades").textContent = data.trades;
 
+                setTimeout(() => {
+                    renderBacktestEquityCurve(data.equity_curve || [], `${data.symbol || sym} • ${days}D`);
+                }, 50);
+
                 const tbody = document.getElementById("btTradesTableBody");
                 tbody.replaceChildren();
                 if (data.recent_trades && data.recent_trades.length > 0) {
@@ -1464,13 +2346,16 @@
                     tbody.appendChild(tr);
                 }
 
+                showToast(`Бэктест ${sym} (${days}д) завершён: ${data.pnl_pct >= 0 ? "+" : ""}${data.pnl_pct.toFixed(2)}%`, "success");
             } catch (err) {
-                alert("Ошибка бэктеста: " + err.message);
+                showToast("Ошибка бэктеста: " + err.message, "error");
             } finally {
                 btn.disabled = false;
                 spinner.classList.add("hidden");
             }
         }
+
+        // ======================= ANALYTICS =======================
 
         async function refreshAnalytics() {
             try {
@@ -1514,16 +2399,130 @@
                     symWrap.replaceChildren();
                     const bySym = an.by_symbol || {};
                     for (const [sym, info] of Object.entries(bySym)) {
-                        const chip = document.createElement("span");
+                        const chip = document.createElement("button");
+                        chip.type = "button";
                         const u = Number(info.net_pnl_usdt || 0);
                         const ok = u >= 0;
-                        chip.className = `px-2.5 py-1 border tabular-nums ${ok ? "bg-signal-up/10 border-signal-up/35 text-signal-up" : "bg-vermilion/10 border-vermilion/45 text-vermilion"}`;
+                        chip.className = `px-2.5 py-1 border tabular-nums transition hover:border-cream ${ok ? "bg-signal-up/10 border-signal-up/35 text-signal-up" : "bg-vermilion/10 border-vermilion/45 text-vermilion"}`;
                         chip.textContent = `${sym}: ${u >= 0 ? "+" : ""}${u.toFixed(2)}$ (${info.trades || 0} / WR ${Number(info.win_rate || 0).toFixed(0)}%)`;
+                        chip.addEventListener("click", () => focusSymbolChart(sym));
                         symWrap.appendChild(chip);
                     }
                 }
             } catch (err) {
                 console.warn("Analytics refresh error:", err);
+            }
+        }
+
+        // ======================= LIVE LOGS VIEWER (v0.4.0) =======================
+
+        function setLogFile(file) {
+            currentLogFile = file === "trade" ? "trade" : "bot";
+            const bBtn = document.getElementById("logFileBotBtn");
+            const tBtn = document.getElementById("logFileTradeBtn");
+            const dl = document.getElementById("logDownloadCurrentLink");
+            const activeCls = "px-3 py-1.5 bg-cream text-obsidian font-bold transition";
+            const idleCls = "px-3 py-1.5 text-cream-muted hover:text-cream transition";
+            if (bBtn) bBtn.className = currentLogFile === "bot" ? activeCls : idleCls;
+            if (tBtn) tBtn.className = currentLogFile === "trade" ? activeCls : idleCls;
+            if (dl) {
+                dl.href = `/api/logs/download?file=${currentLogFile}`;
+                dl.download = `${currentLogFile}.log`;
+            }
+            loadLiveLogs();
+        }
+
+        function setLogLevel(lvl) {
+            currentLogLevel = lvl;
+            const wrap = document.getElementById("logLevelFilters");
+            if (wrap) {
+                for (const btn of wrap.querySelectorAll("button[data-lvl]")) {
+                    const active = btn.dataset.lvl === lvl;
+                    btn.className = active
+                        ? "px-2 py-1.5 bg-cream text-obsidian font-bold transition"
+                        : "px-2 py-1.5 text-cream-muted hover:text-cream transition";
+                }
+            }
+            renderFilteredLogs();
+        }
+
+        function toggleLogAutoTail() {
+            logAutoTail = !logAutoTail;
+            const btn = document.getElementById("logAutoTailBtn");
+            if (btn) {
+                btn.textContent = logAutoTail ? "AUTO: ON" : "AUTO: OFF";
+                btn.className = logAutoTail
+                    ? "px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] border border-signal-up/50 bg-signal-up/15 text-signal-up transition"
+                    : "px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] border border-obsidian-line bg-obsidian text-cream-muted transition";
+            }
+        }
+
+        async function loadLiveLogs() {
+            const lines = document.getElementById("logLinesSelect")?.value || "200";
+            try {
+                const res = await fetch(`/api/logs/view?file=${encodeURIComponent(currentLogFile)}&lines=${encodeURIComponent(lines)}`);
+                if (!res.ok) return;
+                const text = await res.text();
+                rawLogLines = text.split(/\r?\n/).filter(l => l.length > 0);
+                renderFilteredLogs();
+            } catch (err) {
+                console.warn("Live logs load error:", err);
+            }
+        }
+
+        function renderFilteredLogs() {
+            const out = document.getElementById("logViewerOutput");
+            const meta = document.getElementById("logStatusMeta");
+            if (!out) return;
+            const q = (document.getElementById("logSearchInput")?.value || "").trim().toLowerCase();
+            const wasNearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 60;
+
+            const filtered = rawLogLines.filter((line) => {
+                const up = line.toUpperCase();
+                if (currentLogLevel === "ERROR" && !(up.includes("[ERROR]") || up.includes("[CRITICAL]") || up.includes("ОШИБКА") || line.includes("❌"))) {
+                    return false;
+                }
+                if (currentLogLevel === "WARNING" && !(up.includes("[WARNING]") || line.includes("⚠️"))) {
+                    return false;
+                }
+                if (currentLogLevel === "TRADE" && !(line.includes("открыт") || line.includes("Закрыто") || line.includes("TP") || line.includes("Трейлинг") || line.includes("безубыток"))) {
+                    return false;
+                }
+                if (q && !line.toLowerCase().includes(q)) {
+                    return false;
+                }
+                return true;
+            });
+
+            out.replaceChildren();
+            if (filtered.length === 0) {
+                const empty = document.createElement("div");
+                empty.className = "text-cream-dim uppercase tracking-widest py-4 text-center";
+                empty.textContent = "Совпадающих строк нет";
+                out.appendChild(empty);
+            } else {
+                const frag = document.createDocumentFragment();
+                for (const line of filtered) {
+                    const row = document.createElement("div");
+                    const up = line.toUpperCase();
+                    let cls = "text-cream/85 break-all py-0.5 border-b border-obsidian-line/20";
+                    if (up.includes("[ERROR]") || up.includes("[CRITICAL]") || line.includes("❌")) {
+                        cls = "text-vermilion bg-vermilion/5 break-all py-0.5 px-1 border-b border-vermilion/15";
+                    } else if (up.includes("[WARNING]") || line.includes("⚠️")) {
+                        cls = "text-signal-warn break-all py-0.5 border-b border-obsidian-line/20";
+                    } else if (line.includes("открыт") || line.includes("Закрыто") || line.includes("TP1") || line.includes("✅")) {
+                        cls = "text-signal-up break-all py-0.5 border-b border-obsidian-line/20";
+                    }
+                    row.className = cls;
+                    row.textContent = line;
+                    frag.appendChild(row);
+                }
+                out.appendChild(frag);
+            }
+
+            if (meta) meta.textContent = `Файл: ${currentLogFile}.log • Показано: ${filtered.length} / ${rawLogLines.length}`;
+            if (wasNearBottom || logAutoTail) {
+                out.scrollTop = out.scrollHeight;
             }
         }
 
@@ -1535,9 +2534,20 @@
         initWebSocket();
         setTimeout(initCharts, 300);
 
-        // Fallback polling for logs, analytics and backup status check
+        // Periodic timers
+        setInterval(updateFreshnessBadge, 1000);
         setInterval(refreshTradesLog, 8000);
         setInterval(refreshAnalytics, 12000);
+        setInterval(() => {
+            if (currentTab === "overview") {
+                loadCandleChart(false);
+            }
+        }, 20000);
+        setInterval(() => {
+            if (currentTab === "logs" && logAutoTail) {
+                loadLiveLogs();
+            }
+        }, 4000);
         setInterval(() => {
             if (!ws || ws.readyState !== WebSocket.OPEN) {
                 refreshData();

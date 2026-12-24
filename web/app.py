@@ -1,5 +1,5 @@
 """
-FastAPI веб-сервер легковесного локального дашборда Bybit Bot (v2.3).
+FastAPI веб-сервер легковесного локального дашборда Bybit Bot (v0.4.0).
 Разработан специально под Termux (Android) с минимальным потреблением CPU и RAM.
 Включает:
 - Real-time WebSocket соединение (/ws) с неблокирующим executor и TTL-кэшем статуса
@@ -88,7 +88,7 @@ def verify_dashboard_auth(conn: HTTPConnection):
 
 
 app = FastAPI(
-    title="Bybit Bot v0.3.0 Dashboard",
+    title=f"Bybit Bot v{getattr(config, 'BOT_VERSION', '0.4.0')} Dashboard",
     dependencies=[Depends(verify_dashboard_auth)]
 )
 
@@ -167,11 +167,60 @@ def get_standalone_client():
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     """Главная страница дашборда."""
-    ctx = {"request": request, "symbols": config.SYMBOLS}
+    ctx = {
+        "request": request,
+        "symbols": config.SYMBOLS,
+        "version": getattr(config, "BOT_VERSION", "0.4.0"),
+    }
     try:
         return templates.TemplateResponse(request=request, name="index.html", context=ctx)
     except TypeError:
         return templates.TemplateResponse("index.html", ctx)
+
+
+@app.get("/manifest.json")
+async def pwa_manifest():
+    """Web App Manifest для установки терминала на экран Домой (PWA)."""
+    ver = getattr(config, "BOT_VERSION", "0.4.0")
+    return JSONResponse(
+        content={
+            "name": f"Bybit Bot v{ver} — Swiss Terminal",
+            "short_name": "Bybit Bot",
+            "description": "Trading bot dashboard in Swiss / Bauhaus terminal style",
+            "start_url": "/",
+            "scope": "/",
+            "display": "standalone",
+            "orientation": "portrait-primary",
+            "background_color": "#121211",
+            "theme_color": "#121211",
+            "icons": [
+                {
+                    "src": "/icon.svg",
+                    "sizes": "any",
+                    "type": "image/svg+xml",
+                    "purpose": "any maskable",
+                }
+            ],
+        },
+        media_type="application/manifest+json",
+    )
+
+
+@app.get("/icon.svg")
+async def pwa_icon():
+    """Геометрическая Swiss / Bauhaus SVG-иконка приложения."""
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">'
+        '<rect width="192" height="192" fill="#121211"/>'
+        '<path d="M22 46V22h24M146 22h24v24M22 146v24h24M146 170h24v-24" '
+        'fill="none" stroke="#E6E3DA" stroke-width="5"/>'
+        '<circle cx="96" cy="96" r="46" fill="none" stroke="#E6E3DA" stroke-width="5"/>'
+        '<circle cx="129" cy="63" r="14" fill="#EA3D24"/>'
+        '<rect x="64" y="88" width="64" height="16" fill="#E6E3DA"/>'
+        '<rect x="64" y="114" width="38" height="8" fill="#EA3D24"/>'
+        '</svg>'
+    )
+    return Response(content=svg, media_type="image/svg+xml")
 
 
 @app.websocket("/ws")
@@ -574,7 +623,7 @@ def _compute_status_sync() -> dict:
     base_cap = equity if equity > 0 else balance
     unrealized_pct = (unrealized_pnl / base_cap * 100) if base_cap > 0 else 0.0
 
-    # v0.3.0 телеметрия портфельного риска, режима рынка, shadow и динамической корзины
+    # v0.4.0 телеметрия портфельного риска, режима рынка, сканера сигналов, shadow и динамической корзины
     portfolio_heat_pct = 0.0
     max_portfolio_heat_pct = round(float(getattr(config, "MAX_PORTFOLIO_HEAT_PCT", 0.035)) * 100.0, 2)
     peak_equity = round(base_cap, 2) if base_cap > 0 else 0.0
@@ -585,6 +634,7 @@ def _compute_status_sync() -> dict:
     regime_summary = {}
     cooldowns = {}
     shadow_status = None
+    signal_scanner_map = {}
 
     if bot is not None and not is_mock_bot:
         try:
@@ -614,6 +664,9 @@ def _compute_status_sync() -> dict:
             reg_snap = getattr(bot, "_last_regime_snapshot", None)
             if isinstance(reg_snap, dict):
                 regime_summary = dict(reg_snap)
+            raw_scan = getattr(bot, "_signal_scanner", None)
+            if isinstance(raw_scan, dict):
+                signal_scanner_map = {str(k).upper(): dict(v) for k, v in raw_scan.items() if isinstance(v, dict)}
             if sh_eng is not None and "unittest.mock" not in type(sh_eng).__module__ and hasattr(sh_eng, "get_status"):
                 shadow_status = sh_eng.get_status()
         except Exception:
@@ -634,6 +687,10 @@ def _compute_status_sync() -> dict:
                 cooldowns = dict(live_snap["cooldowns"])
             if isinstance(live_snap.get("shadow_status"), dict):
                 shadow_status = dict(live_snap["shadow_status"])
+            if isinstance(live_snap.get("signal_scanner"), dict):
+                signal_scanner_map = {
+                    str(k).upper(): dict(v) for k, v in live_snap["signal_scanner"].items() if isinstance(v, dict)
+                }
         except Exception:
             pass
     elif shadow_mode_cfg:
@@ -709,7 +766,42 @@ def _compute_status_sync() -> dict:
             shadow_status.setdefault("win_rate", float(sh_analytics.get("win_rate") or 0.0))
             shadow_status.setdefault("total_net_pnl_usdt", float(sh_analytics.get("total_net_pnl_usdt") or 0.0))
 
+    signal_scanner = []
+    seen_scan = set()
+    for s in active_symbols:
+        su = str(s).upper()
+        seen_scan.add(su)
+        if su in signal_scanner_map:
+            signal_scanner.append(signal_scanner_map[su])
+        else:
+            cd_val = max(float(cooldowns.get(su, 0.0) or 0.0), float(cooldowns.get("__PORTFOLIO__", 0.0) or 0.0))
+            pos_match = next((p for p in positions_data if str(p.get("symbol") or "").upper() == su), None)
+            in_p = ("LONG" if str(pos_match.get("side") or "").lower() in ("buy", "long") else "SHORT") if pos_match else None
+            signal_scanner.append({
+                "symbol": su,
+                "price": float(pos_match.get("mark_price") or 0.0) if pos_match else 0.0,
+                "change_24h_pct": None,
+                "trend": "--",
+                "htf_trend": "--",
+                "supertrend": None,
+                "st_dist_pct": None,
+                "adx": None,
+                "adx_threshold": float(getattr(config, "ADX_THRESHOLD", 18.0)),
+                "rsi": None,
+                "in_position": in_p,
+                "cooldown_sec": int(round(cd_val)),
+                "signal": 0,
+                "status_code": "IN_POS" if in_p else ("COOLDOWN" if cd_val > 0 else "SYNC"),
+                "status_text": f"{in_p} ОТКРЫТ" if in_p else ("COOLDOWN" if cd_val > 0 else "ОЖИДАНИЕ ЦИКЛА"),
+                "updated_at": 0,
+            })
+    for su, item in signal_scanner_map.items():
+        if su not in seen_scan:
+            signal_scanner.append(item)
+
     result = {
+        "version": getattr(config, "BOT_VERSION", "0.4.0"),
+        "server_ts": round(time.time(), 3),
         "mode": mode,
         "is_paused": paused,
         "circuit_breaker": cb_active,
@@ -733,6 +825,7 @@ def _compute_status_sync() -> dict:
         "drawdown_pause": drawdown_pause,
         "regime_summary": regime_summary,
         "cooldowns": cooldowns,
+        "signal_scanner": signal_scanner,
         "shadow_mode": shadow_mode_cfg,
         "shadow_strategy": str(getattr(config, "SHADOW_STRATEGY", "") or ""),
         "shadow_status": shadow_status,
@@ -1253,6 +1346,7 @@ async def api_backtest(payload: dict = Body(...)):
                 "profit_factor": port_res["profit_factor"],
                 "max_drawdown": port_res["max_drawdown"],
                 "sharpe_ratio": port_res["sharpe_ratio"],
+                "equity_curve": port_res.get("equity_curve", []),
                 "recent_trades": recent
             }
         else:
@@ -1282,6 +1376,7 @@ async def api_backtest(payload: dict = Body(...)):
                 "profit_factor": res["profit_factor"],
                 "max_drawdown": res["max_drawdown"],
                 "sharpe_ratio": res["sharpe_ratio"],
+                "equity_curve": res.get("equity_curve", []),
                 "recent_trades": recent
             }
 

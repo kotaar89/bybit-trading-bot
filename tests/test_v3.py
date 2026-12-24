@@ -1814,6 +1814,76 @@ class TestV3AuditRegressionFixes(unittest.TestCase):
         self.assertEqual(b.portfolio_risk.portfolio_loss_streak, 3)
         self.assertGreater(b.portfolio_risk.portfolio_cooldown_until, time.time())
 
+    def test_v04_scanner_backtest_curve_pwa_and_version(self):
+        """v0.4.0: версия, сканер сигналов, кривая equity в бэктесте и PWA-эндпоинты."""
+        import asyncio
+        import json as _json
+        import backtest as bt_mod
+        from web import app as web_app
+        from web import state as web_state
+
+        self.assertEqual(config.BOT_VERSION, "0.4.0")
+        self.assertIn("0.4.0", web_app.app.title)
+
+        # 1. PWA manifest & SVG icon
+        man_resp = asyncio.run(web_app.pwa_manifest())
+        man_data = _json.loads(man_resp.body.decode("utf-8"))
+        self.assertEqual(man_data["display"], "standalone")
+        self.assertEqual(man_data["background_color"], "#121211")
+        self.assertIn("0.4.0", man_data["name"])
+
+        icon_resp = asyncio.run(web_app.pwa_icon())
+        self.assertEqual(icon_resp.media_type, "image/svg+xml")
+        self.assertIn("#EA3D24", icon_resp.body.decode("utf-8"))
+
+        # 2. _serialize_equity_timeline: строгая монотонность и даунсэмплинг
+        base_ts = pd.Timestamp("2026-01-01 00:00:00", tz="UTC")
+        raw_tl = [(base_ts + pd.Timedelta(hours=i), 1000.0 + i * 0.5) for i in range(500)]
+        raw_tl.append((raw_tl[-1][0], 1255.0))  # дубль timestamp
+        ser = bt_mod._serialize_equity_timeline(raw_tl, max_points=120)
+        self.assertLessEqual(len(ser), 121)
+        self.assertGreaterEqual(len(ser), 100)
+        for idx in range(1, len(ser)):
+            self.assertGreater(ser[idx]["time"], ser[idx - 1]["time"])
+
+        # 3. _record_scanner_snapshot без сетевых запросов + отдача через /api/status
+        db = BotDatabase(Path(self.tmp.name) / "v04_scan.db")
+        b = _make_bare_bot(self.tmp.name, db=db)
+        b.active_symbols = ["ETHUSDT", "SOLUSDT"]
+        df = pd.DataFrame({
+            "timestamp": [base_ts + pd.Timedelta(hours=i) for i in range(40)],
+            "close": [3000.0 + i * 2.0 for i in range(40)],
+            "Trend": [1] * 40,
+            "SuperTrend": [2950.0 + i * 2.0 for i in range(40)],
+            "ADX": [12.5] * 40,
+            "RSI": [55.0] * 40,
+        })
+        entry = b._record_scanner_snapshot(
+            "ETHUSDT", df, -2, price=3080.0, raw_signal=0,
+            ltf_tf="60", htf_tf="240", bench_ok=True, htf_trend="bullish",
+        )
+        self.assertEqual(entry["symbol"], "ETHUSDT")
+        self.assertEqual(entry["trend"], "BULL")
+        self.assertEqual(entry["htf_trend"], "BULLISH")
+        self.assertEqual(entry["status_code"], "LOW_ADX")
+        self.assertIsNotNone(entry["st_dist_pct"])
+        self.assertIsNotNone(entry["change_24h_pct"])
+
+        b.get_available_balance = MagicMock(return_value=1000.0)
+        b.get_wallet_equity = MagicMock(return_value=1010.0)
+        web_state.set_bot_instance(b)
+        web_app._invalidate_status_cache()
+        self.addCleanup(lambda: (web_state.set_bot_instance(None), web_app._invalidate_status_cache()))
+
+        st = asyncio.run(web_app.get_status())
+        self.assertEqual(st["version"], "0.4.0")
+        self.assertIn("server_ts", st)
+        self.assertIsInstance(st["signal_scanner"], list)
+        self.assertEqual(len(st["signal_scanner"]), 2)
+        self.assertEqual(st["signal_scanner"][0]["symbol"], "ETHUSDT")
+        self.assertEqual(st["signal_scanner"][0]["status_code"], "LOW_ADX")
+        self.assertEqual(st["signal_scanner"][1]["symbol"], "SOLUSDT")
+
 
 if __name__ == "__main__":
     unittest.main()

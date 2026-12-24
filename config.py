@@ -1,10 +1,12 @@
 """
-Модуль конфигурации Bybit Futures торгового бота (v2.2)
+Модуль конфигурации Bybit Futures торгового бота (v0.4.0)
 Загружает чувствительные данные из .env и предоставляет типизированные настройки с fallback-значениями.
 """
 
 import os
 from pathlib import Path
+
+BOT_VERSION      = "0.4.0"
 
 # Базовая директория проекта для единых абсолютных путей (Termux / Windows / Linux)
 BASE_DIR         = Path(__file__).resolve().parent
