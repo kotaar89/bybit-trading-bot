@@ -1,12 +1,12 @@
 """
-Модуль конфигурации Bybit Futures торгового бота (v0.4.0)
+Модуль конфигурации Bybit Futures торгового бота (v0.5.0)
 Загружает чувствительные данные из .env и предоставляет типизированные настройки с fallback-значениями.
 """
 
 import os
 from pathlib import Path
 
-BOT_VERSION      = "0.4.0"
+BOT_VERSION      = "0.5.0"
 
 # Базовая директория проекта для единых абсолютных путей (Termux / Windows / Linux)
 BASE_DIR         = Path(__file__).resolve().parent
@@ -313,3 +313,18 @@ TIME_STOP_MIN_R     = _get_float("TIME_STOP_MIN_R", 0.3)
 SHADOW_MODE            = _get_bool("SHADOW_MODE", False)
 SHADOW_STRATEGY        = os.getenv("SHADOW_STRATEGY", "").strip().upper()
 SHADOW_INITIAL_BALANCE = _get_float("SHADOW_INITIAL_BALANCE", 1000.0)
+
+
+# =====================================================================
+# 11. АРЕНА БОТОВ (MULTI-BOT LIVE COMPETITION, v0.5.0)
+# =====================================================================
+ARENA_ENABLED         = _get_bool("ARENA_ENABLED", True)
+ARENA_INITIAL_BALANCE = _get_float("ARENA_INITIAL_BALANCE", 1000.0)
+ARENA_STRATEGIES      = [
+    s.strip().upper()
+    for s in os.getenv(
+        "ARENA_STRATEGIES",
+        "SUPERTREND_PRO,VWAP_REVERSION,TTM_SQUEEZE,REGIME_SWITCHER",
+    ).split(",")
+    if s.strip()
+]

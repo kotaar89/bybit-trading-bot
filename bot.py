@@ -1,5 +1,5 @@
 """
-Алготрейдинг-бот для Bybit Futures (USDT Linear Perpetuals) v0.4.0
+Алготрейдинг-бот для Bybit Futures (USDT Linear Perpetuals) v0.5.0
 Поддерживает:
 - Мультипарность (корзина валют)
 - Модульные стратегии (SUPERTREND_PRO / MA_RSI / BB_RSI / SUPERTREND / DONCHIAN)
@@ -62,6 +62,7 @@ from risk_manager import PositionRiskState, MarketRegimeFilter, PortfolioRiskMan
 from storage import BotDatabase
 from universe import DynamicUniverseSelector
 from shadow import ShadowEngine
+from arena import ArenaManager
 from web.state import (
     set_bot_instance, is_bot_paused, set_bot_paused,
     write_control_state, read_control_state, write_live_status,
@@ -468,6 +469,24 @@ class BybitMultiFuturesBot:
 
         eff_pr = self.shadow_engine.portfolio_risk if is_shadow_only else self.portfolio_risk
         trade_log.info(f"Стартовый баланс: {self.start_day_balance:.2f} USDT | Peak Equity: {eff_pr.peak_equity:.2f} USDT")
+
+        # Арена ботов v0.5.0 (параллельное live-соревнование стратегий без доп. аккаунтов)
+        self.arena_manager: Optional[ArenaManager] = None
+        if getattr(config, "ARENA_ENABLED", True):
+            try:
+                arena_main_eq = float(self.last_known_equity or self.start_day_balance or config.ARENA_INITIAL_BALANCE)
+                self.arena_manager = ArenaManager(
+                    db=self.db,
+                    main_strategy_name=eff_strategy,
+                    main_start_equity=arena_main_eq,
+                    initial_balance=getattr(config, "ARENA_INITIAL_BALANCE", 1000.0),
+                    strategies=getattr(config, "ARENA_STRATEGIES", None),
+                    leverage=LEVERAGE,
+                )
+                log.info(f"[ARENA] Активирована Арена ботов ({len(self.arena_manager.roster)} участников: {', '.join(self.arena_manager.roster)})")
+            except Exception as e:
+                log.warning(f"[ARENA] Не удалось инициализировать Арену: {e}")
+
         self.save_state()
 
         # 4. Регистрация глобального экземпляра для веб-дашборда и файла управления
@@ -1072,6 +1091,9 @@ class BybitMultiFuturesBot:
                         sh_eng.on_tick(sym, price)
                         if getattr(config, "SHADOW_MODE", False):
                             self._sync_from_shadow_engine(sym)
+                    arena_mgr = getattr(self, "arena_manager", None)
+                    if arena_mgr is not None:
+                        arena_mgr.on_tick(sym, price)
         except Exception as e:
             log.debug(f"Ошибка в WebSocket ticker handler: {e}")
 
@@ -4332,6 +4354,49 @@ class BybitMultiFuturesBot:
                             htf_candle_idx=htf_idx_sh,
                         )
 
+                    # 2.1. Параллельная оценка участников Арены ботов (v0.5.0, 0 лишних API-запросов)
+                    arena_mgr = getattr(self, "arena_manager", None)
+                    if arena_mgr is not None and symbol in getattr(self, "active_symbols", SYMBOLS):
+                        htf_df_ar = self.kline_cache.get((symbol, htf_tf))
+                        if htf_df_ar is None or htf_df_ar.empty:
+                            try:
+                                htf_df_ar = self.get_klines_fast(symbol, interval=htf_tf, limit=max(600, HTF_EMA_PERIOD * 3))
+                            except Exception:
+                                htf_df_ar = None
+                        htf_idx_ar = (
+                            self._closed_candle_idx(symbol, htf_tf, htf_df_ar)
+                            if (htf_df_ar is not None and not htf_df_ar.empty and hasattr(self, "_closed_candle_idx"))
+                            else -2
+                        )
+                        def _ar_regime_ok(s_sym, s_sig):
+                            if not USE_MARKET_REGIME_FILTER:
+                                return True, "OK"
+                            if not bench_ok:
+                                return False, "no bench"
+                            return (
+                                self.regime_filter.is_long_allowed(
+                                    s_sym, bench_df, funding_zscore=bench_fz, oi_metrics=bench_oim, closed_idx=bench_closed_idx
+                                )
+                                if s_sig == 1
+                                else self.regime_filter.is_short_allowed(
+                                    s_sym, bench_df, funding_zscore=bench_fz, oi_metrics=bench_oim, closed_idx=bench_closed_idx
+                                )
+                            )
+                        k_map_ar = {
+                            k[0]: v for k, v in getattr(self, "kline_cache", {}).items()
+                            if isinstance(k, tuple) and k[1] == ltf_tf
+                        }
+                        arena_mgr.process_candle(
+                            symbol=symbol,
+                            df=df,
+                            price=price,
+                            htf_df=htf_df_ar,
+                            klines_map=k_map_ar,
+                            regime_allowed_fn=_ar_regime_ok,
+                            candle_idx=sig_idx,
+                            htf_candle_idx=htf_idx_ar,
+                        )
+
                     # Если пара вне текущей активной корзины (осталась только под закрытие), новых входов не открываем
                     if symbol not in getattr(self, "active_symbols", SYMBOLS):
                         self._record_scanner_snapshot(
@@ -4667,6 +4732,10 @@ class BybitMultiFuturesBot:
                         )
                         if getattr(self, "last_equity_ok", False) and eq_now > 0:
                             self._db_record_equity(equity=eq_now, balance=bal, source="periodic")
+                    arena_mgr = getattr(self, "arena_manager", None)
+                    if arena_mgr is not None and eq_now > 0:
+                        arena_mgr.record_periodic_snapshots(eq_now)
+                        arena_mgr.persist_state()
                     last_log_time = now
 
                 # 5. Event-driven триггер: запуск пересчета сигналов при закрытии свечи по WS (или резервный heartbeat)
@@ -4686,6 +4755,9 @@ class BybitMultiFuturesBot:
 
             except KeyboardInterrupt:
                 log.info("Бот остановлен пользователем")
+                arena_mgr = getattr(self, "arena_manager", None)
+                if arena_mgr is not None:
+                    arena_mgr.persist_state()
                 self._safe_close_ws(getattr(self, "ws", None))
                 self._safe_close_ws(getattr(self, "ws_private", None))
                 break

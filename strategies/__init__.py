@@ -10,6 +10,8 @@ from strategies.bb_rsi_reversion import BbRsiReversionStrategy
 from strategies.supertrend_atr import SupertrendAtrStrategy, SupertrendProStrategy
 from strategies.donchian_breakout import DonchianBreakoutStrategy
 from strategies.regime_switcher import RegimeSwitcherStrategy
+from strategies.vwap_reversion import VwapReversionStrategy
+from strategies.ttm_squeeze import TtmSqueezeStrategy
 
 STRATEGY_REGISTRY: Dict[str, Type[BaseStrategy]] = {
     "SUPERTREND_PRO": SupertrendProStrategy,
@@ -20,6 +22,8 @@ STRATEGY_REGISTRY: Dict[str, Type[BaseStrategy]] = {
     "DONCHIAN": DonchianBreakoutStrategy,
     "REGIME_SWITCHER": RegimeSwitcherStrategy,
     "ADAPTIVE": RegimeSwitcherStrategy,
+    "VWAP_REVERSION": VwapReversionStrategy,
+    "TTM_SQUEEZE": TtmSqueezeStrategy,
 }
 
 
@@ -53,6 +57,8 @@ __all__ = [
     "SupertrendProStrategy",
     "DonchianBreakoutStrategy",
     "RegimeSwitcherStrategy",
+    "VwapReversionStrategy",
+    "TtmSqueezeStrategy",
     "STRATEGY_REGISTRY",
     "register_strategy",
     "get_strategy",

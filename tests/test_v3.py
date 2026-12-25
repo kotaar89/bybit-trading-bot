@@ -1822,15 +1822,15 @@ class TestV3AuditRegressionFixes(unittest.TestCase):
         from web import app as web_app
         from web import state as web_state
 
-        self.assertEqual(config.BOT_VERSION, "0.4.0")
-        self.assertIn("0.4.0", web_app.app.title)
+        self.assertEqual(config.BOT_VERSION, "0.5.0")
+        self.assertIn(config.BOT_VERSION, web_app.app.title)
 
         # 1. PWA manifest & SVG icon
         man_resp = asyncio.run(web_app.pwa_manifest())
         man_data = _json.loads(man_resp.body.decode("utf-8"))
         self.assertEqual(man_data["display"], "standalone")
         self.assertEqual(man_data["background_color"], "#121211")
-        self.assertIn("0.4.0", man_data["name"])
+        self.assertIn(config.BOT_VERSION, man_data["name"])
 
         icon_resp = asyncio.run(web_app.pwa_icon())
         self.assertEqual(icon_resp.media_type, "image/svg+xml")
@@ -1876,13 +1876,108 @@ class TestV3AuditRegressionFixes(unittest.TestCase):
         self.addCleanup(lambda: (web_state.set_bot_instance(None), web_app._invalidate_status_cache()))
 
         st = asyncio.run(web_app.get_status())
-        self.assertEqual(st["version"], "0.4.0")
+        self.assertEqual(st["version"], config.BOT_VERSION)
         self.assertIn("server_ts", st)
         self.assertIsInstance(st["signal_scanner"], list)
         self.assertEqual(len(st["signal_scanner"]), 2)
         self.assertEqual(st["signal_scanner"][0]["symbol"], "ETHUSDT")
         self.assertEqual(st["signal_scanner"][0]["status_code"], "LOW_ADX")
         self.assertEqual(st["signal_scanner"][1]["symbol"], "SOLUSDT")
+
+    def test_v05_arena_strategies_engine_isolation_and_endpoints(self):
+        """v0.5.0: VWAP_REVERSION, TTM_SQUEEZE, ArenaManager, изоляция SQLite и API Арены."""
+        import asyncio
+        from strategies import get_strategy, BaseStrategy
+        from arena import ArenaManager
+        from web import app as web_app
+        from web import state as web_state
+
+        # 1. Обе новые стратегии корректно регистрируются и считают индикаторы
+        n = 120
+        ts = pd.date_range("2026-01-01", periods=n, freq="1h", tz="UTC")
+        base_px = 100.0 + np.sin(np.linspace(0, 8 * np.pi, n)) * 5.0
+        df = pd.DataFrame({
+            "timestamp": ts,
+            "open": base_px - 0.3,
+            "high": base_px + 1.2,
+            "low": base_px - 1.2,
+            "close": base_px + 0.3,
+            "volume": np.full(n, 1000.0),
+        })
+        for name in ("VWAP_REVERSION", "TTM_SQUEEZE"):
+            strat = get_strategy(name)
+            self.assertIsInstance(strat, BaseStrategy)
+            calc = strat.calculate_indicators(df)
+            self.assertIn("signal", calc.columns)
+            self.assertIn("exit_signal", calc.columns)
+            self.assertIn("ATR", calc.columns)
+            stops = strat.calculate_stops(100.0, "Buy", atr_value=2.0)
+            self.assertLess(stops["sl"], 100.0)
+            self.assertGreater(stops["tp"], 100.0)
+
+        # 2. ArenaManager открывает/закрывает виртуальные позиции без влияния на основную таблицу trades
+        db_path = Path(self.tmp.name) / "v05_arena.db"
+        db = BotDatabase(db_path)
+        mgr = ArenaManager(
+            db=db,
+            main_strategy_name="SUPERTREND_PRO",
+            main_start_equity=900.0,
+            initial_balance=1000.0,
+            strategies=["SUPERTREND_PRO", "VWAP_REVERSION", "TTM_SQUEEZE", "REGIME_SWITCHER"],
+            leverage=5,
+        )
+        self.assertEqual(len(mgr.roster), 4)
+        self.assertEqual(len(mgr.bots), 3)  # 3 виртуальных + 1 основной
+        self.assertNotIn("SUPERTREND_PRO", mgr.bots)
+
+        vwap_bot = mgr.bots["VWAP_REVERSION"]
+        pos = vwap_bot.open_position("ETHUSDT", "Buy", price=2000.0, atr_value=20.0, entry_regime="RANGE")
+        self.assertIsNotNone(pos)
+        # Тик до TP закрывает позицию с прибылью
+        tp_target = pos["take_profit"] + 5.0
+        mgr.on_tick("ETHUSDT", tp_target)
+        self.assertNotIn("ETHUSDT", vwap_bot.positions)
+        self.assertGreater(vwap_bot.equity, 1000.0)
+
+        # Основная таблица trades осталась пустой (полная изоляция!)
+        self.assertEqual(len(db.get_trades(limit=50, include_shadow=True)), 0)
+        arena_tr = db.get_arena_trades(bot_id="VWAP_REVERSION", limit=20)
+        self.assertGreaterEqual(len(arena_tr), 2)  # OPEN + CLOSE
+
+        # 3. Сохранение и восстановление Арены после перезапуска
+        mgr.persist_state()
+        mgr2 = ArenaManager(
+            db=db,
+            main_strategy_name="SUPERTREND_PRO",
+            main_start_equity=900.0,
+            initial_balance=1000.0,
+            strategies=["SUPERTREND_PRO", "VWAP_REVERSION", "TTM_SQUEEZE", "REGIME_SWITCHER"],
+            leverage=5,
+        )
+        self.assertAlmostEqual(mgr2.bots["VWAP_REVERSION"].equity, vwap_bot.equity, places=2)
+
+        # 4. Лидерборд, /api/arena, /api/arena/trades и /api/arena/reset
+        b = _make_bare_bot(self.tmp.name, db=db)
+        b.arena_manager = mgr2
+        b.get_available_balance = MagicMock(return_value=900.0)
+        b.get_wallet_equity = MagicMock(return_value=900.0)
+        web_state.set_bot_instance(b)
+        web_app._invalidate_status_cache()
+        self.addCleanup(lambda: (web_state.set_bot_instance(None), web_app._invalidate_status_cache()))
+
+        snap = asyncio.run(web_app.get_arena())
+        self.assertEqual(len(snap["leaderboard"]), 4)
+        self.assertEqual(snap["leaderboard"][0]["id"], "VWAP_REVERSION")
+        self.assertEqual(snap["leaderboard"][0]["rank"], 1)
+        self.assertIn("VWAP_REVERSION", snap["equity_curves"])
+
+        tr_resp = asyncio.run(web_app.get_arena_trades(bot_id="VWAP_REVERSION", limit=20))
+        self.assertGreaterEqual(len(tr_resp), 2)
+
+        rst = asyncio.run(web_app.reset_arena_round())
+        self.assertEqual(rst["status"], "ok")
+        self.assertAlmostEqual(mgr2.bots["VWAP_REVERSION"].equity, 1000.0, places=2)
+        self.assertEqual(len(db.get_arena_trades(limit=20)), 0)
 
 
 if __name__ == "__main__":

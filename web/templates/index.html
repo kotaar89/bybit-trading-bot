@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Bybit Bot">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
-    <title>Bybit Futures Bot v{{ version|default('0.4.0') }} — Swiss Terminal</title>
+    <title>Bybit Futures Bot v{{ version|default('0.5.0') }} — Swiss Terminal</title>
     <!-- Fonts: Condensed Display (Cyrillic) + Technical Monospace -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -243,7 +243,7 @@
                     <span>BYBIT BOT</span>
                     <span class="text-cream-dim">•</span>
                     <span class="text-cream hidden sm:inline">FUTURES TERMINAL</span>
-                    <span id="versionBadge" class="text-[10px] bg-obsidian-elevated text-cream border border-obsidian-line px-1.5 py-0.5 tracking-widest">v{{ version|default('0.4.0') }}</span>
+                    <span id="versionBadge" class="text-[10px] bg-obsidian-elevated text-cream border border-obsidian-line px-1.5 py-0.5 tracking-widest">v{{ version|default('0.5.0') }}</span>
                 </h1>
                 <span id="modeBadge" class="text-[10px] font-bold px-2 py-0.5 border uppercase tracking-[0.14em] bg-signal-warn/15 text-signal-warn border-signal-warn/50">
                     DEMO
@@ -256,21 +256,25 @@
                 </span>
             </div>
 
-            <!-- Right: 3-Tab Switcher -->
+            <!-- Right: 4-Tab Switcher -->
             <div class="flex items-center gap-3">
                 <div class="hidden xl:flex items-center gap-2 text-[10px] tracking-[0.12em] uppercase text-cream-muted">
                     <span>SWISS</span>
                     <span class="text-vermilion">•</span>
                     <span>LINEAR PERP</span>
                 </div>
-                <div class="flex items-center bg-obsidian-panel p-0.5 border border-obsidian-line text-[11px] sm:text-xs uppercase tracking-[0.1em]">
-                    <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-3 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian">
+                <div class="flex items-center bg-obsidian-panel p-0.5 border border-obsidian-line text-[10px] sm:text-xs uppercase tracking-[0.1em]">
+                    <button id="tabOverviewBtn" onclick="switchTab('overview')" class="px-2.5 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian">
                         Мониторинг
                     </button>
-                    <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
+                    <button id="tabArenaBtn" onclick="switchTab('arena')" class="px-2.5 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream inline-flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 bg-vermilion inline-block"></span>
+                        <span>Арена</span>
+                    </button>
+                    <button id="tabBacktestBtn" onclick="switchTab('backtest')" class="px-2.5 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
                         Бэктест
                     </button>
-                    <button id="tabLogsBtn" onclick="switchTab('logs')" class="px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
+                    <button id="tabLogsBtn" onclick="switchTab('logs')" class="px-2.5 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream">
                         Логи
                     </button>
                 </div>
@@ -703,7 +707,23 @@
                         <span class="text-[10px] uppercase tracking-[0.12em] text-cream-muted border border-obsidian-line px-2 py-1">ПАРАМЕТРЫ ИЗ CONFIG.PY</span>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-cream-muted uppercase tracking-[0.14em] mb-1.5">
+                                Стратегия
+                            </label>
+                            <select id="btStrategy" class="swiss-select w-full bg-obsidian border border-obsidian-line hover:border-cream/50 px-3 py-2.5 text-xs text-cream focus:outline-none focus:border-vermilion">
+                                <option value="">Текущая (config.py)</option>
+                                <option value="SUPERTREND_PRO">SUPERTREND_PRO (Тренд)</option>
+                                <option value="VWAP_REVERSION">VWAP_REVERSION (Флэт VWAP)</option>
+                                <option value="TTM_SQUEEZE">TTM_SQUEEZE (Пробой Squeeze)</option>
+                                <option value="REGIME_SWITCHER">REGIME_SWITCHER (Адаптивный)</option>
+                                <option value="BB_RSI">BB_RSI (Боковик)</option>
+                                <option value="DONCHIAN">DONCHIAN (Канал)</option>
+                                <option value="MA_RSI">MA_RSI</option>
+                            </select>
+                        </div>
+
                         <div>
                             <label class="block text-[10px] font-semibold text-cream-muted uppercase tracking-[0.14em] mb-1.5">
                                 Торговая пара
@@ -808,6 +828,133 @@
 
         </section>
 
+        <!-- ======================= TAB: BOT ARENA (v0.5.0) ======================= -->
+        <section id="tabArena" class="space-y-7 hidden">
+
+            <!-- 01 / ARENA CONTROLS & LEADERBOARD -->
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">01</span>
+                        <span class="text-vermilion">/</span>
+                        <span>АРЕНА БОТОВ — ЛИДЕРБОРД В ПРЯМОМ ЭФИРЕ</span>
+                    </div>
+                    <span class="font-accent text-sm normal-case tracking-normal text-vermilion">гонка.</span>
+                </div>
+
+                <!-- Arena Toolbar -->
+                <div class="swiss-panel crop-marks p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="flex items-center bg-obsidian border border-obsidian-line p-0.5 text-[10px] sm:text-xs uppercase tracking-[0.08em]">
+                            <button id="arenaModeLiveBtn" type="button" onclick="setArenaViewMode('live')" class="px-3 py-1.5 bg-cream text-obsidian font-bold transition">
+                                Live Гонка
+                            </button>
+                            <button id="arenaModeBtBtn" type="button" onclick="setArenaViewMode('battle')" class="px-3 py-1.5 text-cream-muted hover:text-cream transition">
+                                Батл на истории
+                            </button>
+                        </div>
+                        <span id="arenaRoundBadge" class="text-[10px] font-mono uppercase tracking-[0.12em] text-cream-muted px-2 py-1 bg-obsidian border border-obsidian-line tabular-nums">
+                            РАУНД: --
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="arenaBtDays" class="swiss-select bg-obsidian border border-obsidian-line text-[11px] text-cream px-2.5 py-1.5 focus:outline-none focus:border-vermilion tabular-nums">
+                            <option value="30">30 дн.</option>
+                            <option value="60" selected>60 дн.</option>
+                            <option value="90">90 дн.</option>
+                        </select>
+                        <button id="arenaRunBattleBtn" type="button" onclick="runArenaBacktestBattle()" class="px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] bg-vermilion hover:bg-vermilion-dark text-cream border border-vermilion transition inline-flex items-center gap-1.5">
+                            <span id="arenaBtSpinner" class="hidden animate-spin">◌</span>
+                            <span>⚔ Батл 4 ботов</span>
+                        </button>
+                        <button type="button" onclick="refreshArena()" class="px-2.5 py-1.5 text-xs bg-obsidian border border-obsidian-line hover:border-cream text-cream transition" title="Обновить Арену">↻</button>
+                        <button type="button" onclick="openArenaResetModal()" class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] bg-obsidian border border-obsidian-line hover:border-vermilion hover:text-vermilion text-cream-muted transition">
+                            ↺ Новый раунд
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4-Bot Podium Cards -->
+                <div id="arenaCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="col-span-full swiss-panel p-6 text-center text-xs uppercase tracking-[0.14em] text-cream-dim">
+                        Загрузка Арены ботов...
+                    </div>
+                </div>
+            </div>
+
+            <!-- 02 / MULTI-LINE RETURN OVERLAY CHART -->
+            <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">02</span>
+                        <span class="text-vermilion">/</span>
+                        <span id="arenaChartTitle">ОБЩИЙ ГРАФИК ДОХОДНОСТИ (% RETURN)</span>
+                    </div>
+                    <div id="arenaChartLegend" class="flex flex-wrap items-center gap-3 text-[10px] font-mono"></div>
+                </div>
+
+                <div class="swiss-panel crop-marks p-4 space-y-2">
+                    <div id="arenaOverlayChartContainer" class="w-full h-80 sm:h-96 overflow-hidden bg-obsidian border border-obsidian-line/60"></div>
+                    <div class="flex flex-wrap items-center justify-between text-[10px] uppercase tracking-[0.12em] text-cream-dim pt-1">
+                        <span>ВСЕ БОТЫ НОРМАЛИЗОВАНЫ К 0.00% СТАРТА</span>
+                        <span>БЕЗ ДОП. АККАУНТОВ • ОБЩИЙ ПОТОК BYBIT</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 03 / SELECTED BOT INSPECTOR (POSITIONS & TRADES) -->
+            <div id="arenaInspectorSection" class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
+                    <div class="flex items-center gap-2">
+                        <span class="text-cream font-bold">03</span>
+                        <span class="text-vermilion">/</span>
+                        <span id="arenaInspectorTitle">ИНСПЕКТОР БОТА: ВЫБЕРИТЕ УЧАСТНИКА</span>
+                    </div>
+                    <span class="text-[10px] text-cream-dim">КЛИК ПО КАРТОЧКЕ БОТА ВЫШЕ</span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <!-- Selected Bot Open Positions -->
+                    <div class="swiss-panel p-4 space-y-3">
+                        <div class="flex items-center justify-between border-b border-obsidian-line pb-2">
+                            <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-cream">Открытые позиции</h3>
+                            <span id="arenaInspPosCount" class="text-[10px] bg-cream text-obsidian font-bold px-1.5 py-0.5 tabular-nums">0</span>
+                        </div>
+                        <div id="arenaInspectorPositions" class="space-y-2 text-xs">
+                            <div class="text-cream-dim text-center py-6 uppercase text-[11px] tracking-widest">Нет открытых позиций</div>
+                        </div>
+                    </div>
+
+                    <!-- Selected Bot Recent Trades -->
+                    <div class="lg:col-span-2 swiss-panel overflow-hidden">
+                        <div class="px-4 py-3 border-b border-obsidian-line flex items-center justify-between">
+                            <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-cream">Сделки выбранного бота</h3>
+                            <span id="arenaInspTradesCount" class="text-[10px] uppercase tracking-widest text-cream-dim">0</span>
+                        </div>
+                        <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-obsidian text-cream-muted uppercase text-[10px] tracking-[0.12em] border-b border-obsidian-line sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2 font-semibold">Время</th>
+                                        <th class="px-3 py-2 font-semibold">Пара</th>
+                                        <th class="px-3 py-2 font-semibold">Событие</th>
+                                        <th class="px-3 py-2 font-semibold">Цена</th>
+                                        <th class="px-3 py-2 font-semibold">PnL</th>
+                                        <th class="px-3 py-2 font-semibold">Детали</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="arenaInspectorTradesBody" class="divide-y divide-obsidian-line/60">
+                                    <tr><td colspan="6" class="px-3 py-6 text-center text-cream-dim uppercase text-[11px] tracking-widest">Сделок пока нет</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
         <!-- ======================= TAB: LIVE LOGS (v0.4.0) ======================= -->
         <section id="tabLogs" class="space-y-5 hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-cream-muted">
@@ -873,13 +1020,35 @@
     <!-- Footer Strip -->
     <footer class="border-t border-obsidian-line px-4 py-3 sm:px-8 mt-4">
         <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em] text-cream-dim">
-            <span id="footerVersionText">BYBIT BOT v{{ version|default('0.4.0') }} • SWISS / BAUHAUS EDITION</span>
+            <span id="footerVersionText">BYBIT BOT v{{ version|default('0.5.0') }} • SWISS / BAUHAUS EDITION</span>
             <span>#121211 OBSIDIAN • #E6E3DA CREAM • #EA3D24 VERMILION</span>
         </div>
     </footer>
 
     <!-- Swiss Toast Notifications Container -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+    <!-- Modal: Arena Reset Round Confirmation -->
+    <div id="arenaResetModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-obsidian-panel border border-vermilion crop-marks max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-obsidian-line pb-3">
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-vermilion">ARENA RESET</span>
+                <span class="w-2.5 h-2.5 bg-vermilion"></span>
+            </div>
+            <h3 class="font-impact text-2xl uppercase tracking-wide text-cream">Начать новый раунд Арены?</h3>
+            <p class="text-xs text-cream-muted leading-relaxed">
+                Виртуальные боты-соперники будут сброшены на 1000 USDT (0.00%), история Арены очищена, а основной бот привязан к текущему Equity. Реальные сделки и позиции на Bybit НЕ затрагиваются.
+            </p>
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button onclick="closeArenaResetModal()" class="px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] bg-obsidian border border-obsidian-line text-cream-muted hover:text-cream hover:border-cream transition">
+                    Отмена
+                </button>
+                <button onclick="executeArenaReset()" class="px-4 py-2 text-xs font-bold uppercase tracking-[0.1em] bg-vermilion hover:bg-vermilion-dark text-cream transition">
+                    Запустить новый раунд
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- Modal: Close Single Position Confirmation -->
     <div id="closePosModal" class="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-50 hidden flex items-center justify-center p-4">
@@ -974,6 +1143,12 @@
         let equitySeries = null;
         let btEquityChart = null;
         let btEquitySeries = null;
+        let arenaChart = null;
+        let arenaSeriesMap = {};
+        let arenaViewMode = "live";
+        let arenaLiveData = null;
+        let arenaBattleData = null;
+        let selectedArenaBotId = null;
         let priceLines = [];
         let showChartMarkers = true;
         let cachedCandles = [];
@@ -1023,20 +1198,24 @@
         function switchTab(tab) {
             currentTab = tab;
             const overview = document.getElementById("tabOverview");
+            const arena = document.getElementById("tabArena");
             const backtest = document.getElementById("tabBacktest");
             const logs = document.getElementById("tabLogs");
             const btnOver = document.getElementById("tabOverviewBtn");
+            const btnArena = document.getElementById("tabArenaBtn");
             const btnBack = document.getElementById("tabBacktestBtn");
             const btnLogs = document.getElementById("tabLogsBtn");
 
-            const activeCls = "px-3 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
-            const idleCls = "px-3 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
+            const activeCls = "px-2.5 sm:px-3.5 py-1.5 font-bold transition bg-cream text-obsidian";
+            const idleCls = "px-2.5 sm:px-3.5 py-1.5 font-medium transition text-cream-muted hover:text-cream";
 
             overview.classList.toggle("hidden", tab !== "overview");
+            if (arena) arena.classList.toggle("hidden", tab !== "arena");
             backtest.classList.toggle("hidden", tab !== "backtest");
             logs.classList.toggle("hidden", tab !== "logs");
 
             btnOver.className = tab === "overview" ? activeCls : idleCls;
+            if (btnArena) btnArena.className = (tab === "arena" ? activeCls : idleCls) + " inline-flex items-center gap-1.5";
             btnBack.className = tab === "backtest" ? activeCls : idleCls;
             btnLogs.className = tab === "logs" ? activeCls : idleCls;
 
@@ -1053,6 +1232,15 @@
                         equityChart.timeScale().fitContent();
                     }
                 }, 100);
+            } else if (tab === "arena") {
+                refreshArena();
+                setTimeout(() => {
+                    const arC = document.getElementById("arenaOverlayChartContainer");
+                    if (arenaChart && arC && arC.clientWidth > 0) {
+                        arenaChart.applyOptions({ width: arC.clientWidth });
+                        arenaChart.timeScale().fitContent();
+                    }
+                }, 120);
             } else if (tab === "backtest") {
                 setTimeout(() => {
                     const btC = document.getElementById("btEquityChartContainer");
@@ -1065,6 +1253,9 @@
                 loadLiveLogs();
             }
         }
+
+        function openArenaResetModal() { document.getElementById("arenaResetModal").classList.remove("hidden"); }
+        function closeArenaResetModal() { document.getElementById("arenaResetModal").classList.add("hidden"); }
 
         function openPanicModal() { document.getElementById("panicModal").classList.remove("hidden"); }
         function closePanicModal() { document.getElementById("panicModal").classList.add("hidden"); }
@@ -2074,6 +2265,8 @@
                 if (equityChart && equityContainer) equityChart.applyOptions({ width: equityContainer.clientWidth });
                 const btC = document.getElementById("btEquityChartContainer");
                 if (btEquityChart && btC && btC.clientWidth > 0) btEquityChart.applyOptions({ width: btC.clientWidth });
+                const arC = document.getElementById("arenaOverlayChartContainer");
+                if (arenaChart && arC && arC.clientWidth > 0) arenaChart.applyOptions({ width: arC.clientWidth });
             });
         }
 
@@ -2283,6 +2476,7 @@
 
         async function runBacktest() {
             const sym = document.getElementById("btSymbol").value;
+            const strat = document.getElementById("btStrategy")?.value || "";
             const days = parseInt(document.getElementById("btDays").value) || 90;
             const btn = document.getElementById("runBacktestBtn");
             const spinner = document.getElementById("btSpinner");
@@ -2291,10 +2485,12 @@
             spinner.classList.remove("hidden");
 
             try {
+                const bodyPayload = { symbol: sym, days: days };
+                if (strat) bodyPayload.strategy = strat;
                 const res = await fetch("/api/backtest", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ symbol: sym, days: days })
+                    body: JSON.stringify(bodyPayload)
                 });
 
                 if (!res.ok) {
@@ -2315,7 +2511,7 @@
                 document.getElementById("btResTrades").textContent = data.trades;
 
                 setTimeout(() => {
-                    renderBacktestEquityCurve(data.equity_curve || [], `${data.symbol || sym} • ${days}D`);
+                    renderBacktestEquityCurve(data.equity_curve || [], `${data.strategy || strat || "CFG"} • ${data.symbol || sym} • ${days}D`);
                 }, 50);
 
                 const tbody = document.getElementById("btTradesTableBody");
@@ -2411,6 +2607,439 @@
                 }
             } catch (err) {
                 console.warn("Analytics refresh error:", err);
+            }
+        }
+
+        // ======================= BOT ARENA (v0.5.0) =======================
+
+        function setArenaViewMode(mode) {
+            arenaViewMode = mode === "battle" ? "battle" : "live";
+            const liveBtn = document.getElementById("arenaModeLiveBtn");
+            const btBtn = document.getElementById("arenaModeBtBtn");
+            const activeCls = "px-3 py-1.5 bg-cream text-obsidian font-bold transition";
+            const idleCls = "px-3 py-1.5 text-cream-muted hover:text-cream transition";
+            if (liveBtn) liveBtn.className = arenaViewMode === "live" ? activeCls : idleCls;
+            if (btBtn) btBtn.className = arenaViewMode === "battle" ? activeCls : idleCls;
+
+            const insp = document.getElementById("arenaInspectorSection");
+            if (insp) insp.classList.toggle("hidden", arenaViewMode === "battle");
+
+            if (arenaViewMode === "battle") {
+                if (arenaBattleData) {
+                    renderArenaBattle(arenaBattleData);
+                } else {
+                    runArenaBacktestBattle();
+                }
+            } else {
+                if (arenaLiveData) {
+                    renderArenaLive(arenaLiveData);
+                } else {
+                    refreshArena();
+                }
+            }
+        }
+
+        function fmtDurationHours(hrs) {
+            const h = Math.max(0, Number(hrs || 0));
+            const days = Math.floor(h / 24);
+            const remH = Math.floor(h % 24);
+            const remM = Math.floor((h - Math.floor(h)) * 60);
+            if (days > 0) return `${days}д ${remH}ч`;
+            if (remH > 0) return `${remH}ч ${remM}м`;
+            return `${remM}м`;
+        }
+
+        async function refreshArena() {
+            try {
+                const res = await fetch("/api/arena");
+                if (!res.ok) return;
+                arenaLiveData = await res.json();
+                if (arenaViewMode === "live") {
+                    renderArenaLive(arenaLiveData);
+                }
+            } catch (err) {
+                console.warn("Arena refresh error:", err);
+            }
+        }
+
+        function renderArenaLive(data) {
+            const badge = document.getElementById("arenaRoundBadge");
+            const titleEl = document.getElementById("arenaChartTitle");
+            const rows = Array.isArray(data?.leaderboard) ? data.leaderboard : [];
+            if (badge) {
+                badge.textContent = `РАУНД: ${fmtDurationHours(data?.round_duration_hours)} • ${rows.length} БОТА`;
+            }
+            if (titleEl) {
+                titleEl.textContent = "ОБЩИЙ ГРАФИК ДОХОДНОСТИ — LIVE ГОНКА (% RETURN)";
+            }
+
+            if (!selectedArenaBotId && rows.length > 0) {
+                selectedArenaBotId = rows[0].id;
+            }
+            renderArenaCards(rows, false);
+            renderArenaOverlayChart(rows, data?.equity_curves || {});
+
+            const selRow = rows.find(r => r.id === selectedArenaBotId) || rows[0];
+            if (selRow) {
+                selectedArenaBotId = selRow.id;
+                renderArenaInspector(selRow);
+            }
+        }
+
+        function renderArenaBattle(data) {
+            const badge = document.getElementById("arenaRoundBadge");
+            const titleEl = document.getElementById("arenaChartTitle");
+            const rows = Array.isArray(data?.leaderboard) ? data.leaderboard : [];
+            if (badge) {
+                badge.textContent = `БАТЛ: ${data?.symbol || "ALL"} • ${data?.days || 60} ДН.`;
+            }
+            if (titleEl) {
+                titleEl.textContent = `ИСТОРИЧЕСКИЙ БАТЛ (${data?.days || 60} ДН.) — % RETURN OVERLAY`;
+            }
+            renderArenaCards(rows, true);
+            renderArenaOverlayChart(rows, data?.equity_curves || {});
+        }
+
+        function renderArenaCards(rows, isBattle) {
+            const grid = document.getElementById("arenaCardsGrid");
+            if (!grid) return;
+            grid.replaceChildren();
+
+            if (!rows || rows.length === 0) {
+                const empty = document.createElement("div");
+                empty.className = "col-span-full swiss-panel p-6 text-center text-xs uppercase tracking-[0.14em] text-cream-dim";
+                empty.textContent = "Нет активных участников Арены";
+                grid.appendChild(empty);
+                return;
+            }
+
+            for (const r of rows) {
+                const isLeader = Number(r.rank) === 1;
+                const isSelected = !isBattle && r.id === selectedArenaBotId;
+                const retPct = Number(isBattle ? r.pnl_pct : r.return_pct) || 0;
+                const retSign = retPct >= 0 ? "+" : "";
+
+                const card = document.createElement("button");
+                card.type = "button";
+                card.className = isLeader
+                    ? `swiss-panel-cream crop-marks crop-marks-dark text-left p-4 flex flex-col justify-between gap-3 transition ${isSelected ? "ring-2 ring-vermilion" : ""}`
+                    : `swiss-panel crop-marks text-left p-4 flex flex-col justify-between gap-3 transition hover:border-cream/55 ${isSelected ? "border-vermilion bg-obsidian-elevated" : ""}`;
+                card.style.borderTopWidth = "3px";
+                card.style.borderTopColor = r.color || "#EA3D24";
+                if (!isBattle) {
+                    card.addEventListener("click", () => {
+                        selectedArenaBotId = r.id;
+                        renderArenaCards(rows, false);
+                        renderArenaInspector(r);
+                    });
+                }
+
+                // Header: Rank + Style + Live/Sim Tag
+                const head = document.createElement("div");
+                head.className = "flex items-start justify-between gap-2";
+                const leftH = document.createElement("div");
+                const rankRow = document.createElement("div");
+                rankRow.className = "flex items-center gap-1.5";
+                const dot = document.createElement("span");
+                dot.className = "w-2.5 h-2.5 inline-block shrink-0";
+                dot.style.backgroundColor = r.color || "#EA3D24";
+                const rankSpan = document.createElement("span");
+                rankSpan.className = `text-[10px] font-bold uppercase tracking-[0.14em] ${isLeader ? "text-obsidian/70" : "text-cream-muted"}`;
+                rankSpan.textContent = isLeader ? "#1 LEADER" : `#${r.rank}`;
+                rankRow.appendChild(dot);
+                rankRow.appendChild(rankSpan);
+
+                const nameEl = document.createElement("div");
+                nameEl.className = `font-impact text-lg uppercase leading-tight mt-1 ${isLeader ? "text-obsidian" : "text-cream"}`;
+                nameEl.textContent = String(r.label || r.strategy || r.id);
+
+                const styleEl = document.createElement("div");
+                styleEl.className = `text-[10px] uppercase tracking-[0.12em] mt-0.5 ${isLeader ? "text-obsidian/65" : "text-cream-dim"}`;
+                styleEl.textContent = String(r.style || "");
+
+                leftH.appendChild(rankRow);
+                leftH.appendChild(nameEl);
+                leftH.appendChild(styleEl);
+
+                const tag = document.createElement("span");
+                if (isBattle) {
+                    tag.className = `text-[9px] font-bold uppercase px-1.5 py-0.5 border ${isLeader ? "border-obsidian/40 text-obsidian" : "border-obsidian-line text-cream-muted"}`;
+                    tag.textContent = `SR ${Number(r.sharpe_ratio || 0).toFixed(2)}`;
+                } else if (r.is_live) {
+                    tag.className = "text-[9px] font-bold uppercase px-1.5 py-0.5 bg-vermilion text-cream tracking-wider shrink-0";
+                    tag.textContent = "LIVE DEMO";
+                } else {
+                    tag.className = `text-[9px] font-semibold uppercase px-1.5 py-0.5 border shrink-0 ${isLeader ? "border-obsidian/35 text-obsidian/80" : "border-obsidian-line text-cream-muted"}`;
+                    tag.textContent = "ARENA SIM";
+                }
+
+                head.appendChild(leftH);
+                head.appendChild(tag);
+                card.appendChild(head);
+
+                // Big Return %
+                const mid = document.createElement("div");
+                const retEl = document.createElement("div");
+                let retColor = isLeader ? "text-obsidian" : "text-cream";
+                if (retPct > 0 && !isLeader) retColor = "text-signal-up";
+                if (retPct < 0) retColor = "text-vermilion";
+                retEl.className = `font-impact text-3xl font-bold leading-none tabular-nums ${retColor}`;
+                retEl.textContent = `${retSign}${retPct.toFixed(2)}%`;
+                mid.appendChild(retEl);
+
+                if (!isBattle) {
+                    const eqSub = document.createElement("div");
+                    eqSub.className = `text-[11px] font-mono mt-1.5 tabular-nums ${isLeader ? "text-obsidian/80 font-semibold" : "text-cream-muted"}`;
+                    const netSign = Number(r.net_pnl_usdt || 0) >= 0 ? "+" : "";
+                    eqSub.textContent = `${Number(r.equity || 0).toFixed(2)} USDT (${netSign}${Number(r.net_pnl_usdt || 0).toFixed(2)}$)`;
+                    mid.appendChild(eqSub);
+                }
+                card.appendChild(mid);
+
+                // Stats Footer Grid
+                const stats = document.createElement("div");
+                stats.className = `grid grid-cols-3 gap-1.5 pt-2.5 border-t text-[10px] font-mono tabular-nums ${isLeader ? "border-obsidian/15 text-obsidian/80" : "border-obsidian-line text-cream-muted"}`;
+                const mkStat = (lbl, val) => {
+                    const box = document.createElement("div");
+                    const l = document.createElement("div");
+                    l.className = `text-[9px] uppercase ${isLeader ? "text-obsidian/55" : "text-cream-dim"}`;
+                    l.textContent = lbl;
+                    const v = document.createElement("div");
+                    v.className = "font-bold";
+                    v.textContent = val;
+                    box.appendChild(l);
+                    box.appendChild(v);
+                    return box;
+                };
+                stats.appendChild(mkStat("Сделки/WR", `${r.trades || 0}/${Number(r.win_rate || 0).toFixed(0)}%`));
+                stats.appendChild(mkStat("PF", Number(r.profit_factor || 0).toFixed(2)));
+                stats.appendChild(mkStat("MaxDD", `${Number(isBattle ? r.max_drawdown : r.max_drawdown_pct || 0).toFixed(1)}%`));
+                card.appendChild(stats);
+
+                if (!isBattle) {
+                    const posBar = document.createElement("div");
+                    posBar.className = `flex items-center justify-between text-[10px] uppercase tracking-wider ${isLeader ? "text-obsidian/70" : "text-cream-dim"}`;
+                    const pCnt = document.createElement("span");
+                    pCnt.textContent = `Позиций: ${r.open_positions_count || 0}`;
+                    const pHint = document.createElement("span");
+                    pHint.textContent = isSelected ? "● ВЫБРАН" : "ИНСПЕКТ →";
+                    posBar.appendChild(pCnt);
+                    posBar.appendChild(pHint);
+                    card.appendChild(posBar);
+                }
+
+                grid.appendChild(card);
+            }
+        }
+
+        function renderArenaOverlayChart(rows, curvesMap) {
+            const container = document.getElementById("arenaOverlayChartContainer");
+            const legend = document.getElementById("arenaChartLegend");
+            if (!container || !window.LightweightCharts) return;
+
+            if (!arenaChart) {
+                arenaChart = LightweightCharts.createChart(container, {
+                    layout: {
+                        background: { color: '#121211' },
+                        textColor: '#A39F94',
+                        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+                    },
+                    grid: {
+                        vertLines: { color: 'rgba(230, 227, 218, 0.04)' },
+                        horzLines: { color: 'rgba(230, 227, 218, 0.08)' }
+                    },
+                    rightPriceScale: {
+                        borderColor: '#2D2C28',
+                    },
+                    localization: {
+                        priceFormatter: (p) => `${p >= 0 ? "+" : ""}${Number(p).toFixed(2)}%`
+                    },
+                    timeScale: { borderColor: '#2D2C28', timeVisible: true, secondsVisible: false }
+                });
+            }
+
+            // Clear old series safely
+            for (const s of Object.values(arenaSeriesMap)) {
+                try { arenaChart.removeSeries(s); } catch (e) {}
+            }
+            arenaSeriesMap = {};
+            if (legend) legend.replaceChildren();
+
+            let zeroAdded = false;
+            for (const r of rows) {
+                const pts = (curvesMap || {})[r.id] || [];
+                const ser = arenaChart.addLineSeries({
+                    color: r.color || "#EA3D24",
+                    lineWidth: r.is_live ? 2.5 : 2,
+                    priceLineVisible: false,
+                    lastValueVisible: true,
+                    title: String(r.label || r.id)
+                });
+                if (pts.length > 0) {
+                    ser.setData(pts.map(p => ({ time: Number(p.time), value: Number(p.value) })));
+                }
+                if (!zeroAdded) {
+                    ser.createPriceLine({
+                        price: 0,
+                        color: 'rgba(230, 227, 218, 0.25)',
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: false,
+                        title: '0%'
+                    });
+                    zeroAdded = true;
+                }
+                arenaSeriesMap[r.id] = ser;
+
+                if (legend) {
+                    const chip = document.createElement("span");
+                    chip.className = "inline-flex items-center gap-1.5 text-cream-muted";
+                    const sw = document.createElement("span");
+                    sw.className = "w-2.5 h-1 inline-block";
+                    sw.style.backgroundColor = r.color || "#EA3D24";
+                    const txt = document.createElement("span");
+                    const val = Number(r.return_pct !== undefined ? r.return_pct : r.pnl_pct) || 0;
+                    txt.textContent = `${r.label || r.id} (${val >= 0 ? "+" : ""}${val.toFixed(2)}%)`;
+                    chip.appendChild(sw);
+                    chip.appendChild(txt);
+                    legend.appendChild(chip);
+                }
+            }
+
+            if (container.clientWidth > 0) {
+                arenaChart.applyOptions({ width: container.clientWidth });
+            }
+            arenaChart.timeScale().fitContent();
+        }
+
+        async function renderArenaInspector(botRow) {
+            const title = document.getElementById("arenaInspectorTitle");
+            const posCnt = document.getElementById("arenaInspPosCount");
+            const posWrap = document.getElementById("arenaInspectorPositions");
+            if (title) {
+                title.textContent = `ИНСПЕКТОР: ${botRow.label || botRow.id} • ${botRow.style || ""} (${botRow.is_live ? "LIVE DEMO" : "ARENA SIM"})`;
+            }
+            const positions = Array.isArray(botRow.positions) ? botRow.positions : [];
+            if (posCnt) posCnt.textContent = String(positions.length);
+            if (posWrap) {
+                posWrap.replaceChildren();
+                if (positions.length === 0) {
+                    const empty = document.createElement("div");
+                    empty.className = "text-cream-dim text-center py-6 uppercase text-[11px] tracking-widest";
+                    empty.textContent = "Нет открытых позиций";
+                    posWrap.appendChild(empty);
+                } else {
+                    for (const p of positions) {
+                        const isLong = String(p.side || "").toLowerCase() === "buy" || String(p.side || "").toLowerCase() === "long";
+                        const pnl = Number(p.pnl || 0);
+                        const pnlPct = Number(p.pnl_pct || 0);
+                        const box = document.createElement("div");
+                        box.className = "bg-obsidian border border-obsidian-line p-2.5 space-y-1";
+
+                        const top = document.createElement("div");
+                        top.className = "flex items-center justify-between";
+                        const sym = document.createElement("span");
+                        sym.className = "font-bold text-cream";
+                        sym.textContent = `${p.symbol} ${isLong ? "LONG" : "SHORT"}`;
+                        const pEl = document.createElement("span");
+                        pEl.className = `font-mono font-bold tabular-nums ${pnl >= 0 ? "text-signal-up" : "text-vermilion"}`;
+                        pEl.textContent = `${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}$ (${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(1)}%)`;
+                        top.appendChild(sym);
+                        top.appendChild(pEl);
+
+                        const sub = document.createElement("div");
+                        sub.className = "text-[10px] font-mono text-cream-muted tabular-nums";
+                        sub.textContent = `Вход: ${p.entry_price} | Mark: ${p.mark_price} | SL: ${p.stop_loss || "--"} | TP: ${p.take_profit || "--"}`;
+
+                        box.appendChild(top);
+                        box.appendChild(sub);
+                        posWrap.appendChild(box);
+                    }
+                }
+            }
+
+            try {
+                const res = await fetch(`/api/arena/trades?bot_id=${encodeURIComponent(botRow.id)}&limit=60`);
+                if (!res.ok) return;
+                const trades = await res.json();
+                const tbody = document.getElementById("arenaInspectorTradesBody");
+                const tCnt = document.getElementById("arenaInspTradesCount");
+                if (tCnt) tCnt.textContent = String(trades.length);
+                if (!tbody) return;
+                tbody.replaceChildren();
+                if (!trades || trades.length === 0) {
+                    const tr = document.createElement("tr");
+                    const td = document.createElement("td");
+                    td.colSpan = 6;
+                    td.className = "px-3 py-6 text-center text-cream-dim uppercase text-[11px] tracking-widest";
+                    td.textContent = "Сделок в этом раунде пока нет";
+                    tr.appendChild(td);
+                    tbody.appendChild(tr);
+                    return;
+                }
+                for (const t of trades) {
+                    const pnlVal = typeof t.pnl_pct === "number" ? t.pnl_pct : 0;
+                    const pnlColor = pnlVal > 0 ? "text-signal-up" : (pnlVal < 0 ? "text-vermilion" : "text-cream-muted");
+                    const tr = document.createElement("tr");
+                    tr.className = "hover:bg-cream/[0.03] transition";
+                    tr.appendChild(_makeCell(String(t.time || t.timestamp || "--"), "px-3 py-2 text-cream-muted font-mono tabular-nums whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.symbol || "--"), "px-3 py-2 font-bold text-cream whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.action || t.event || "--"), "px-3 py-2 text-cream/90 whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.price || "--"), "px-3 py-2 font-mono tabular-nums text-cream whitespace-nowrap"));
+                    tr.appendChild(_makeCell(String(t.pnl || "--"), `px-3 py-2 font-mono font-bold tabular-nums whitespace-nowrap ${pnlColor}`));
+                    tr.appendChild(_makeCell(String(t.details || t.raw || ""), "px-3 py-2 text-cream-muted truncate max-w-xs"));
+                    tbody.appendChild(tr);
+                }
+            } catch (err) {
+                console.warn("Arena trades load error:", err);
+            }
+        }
+
+        async function runArenaBacktestBattle() {
+            const days = parseInt(document.getElementById("arenaBtDays")?.value) || 60;
+            const btn = document.getElementById("arenaRunBattleBtn");
+            const sp = document.getElementById("arenaBtSpinner");
+            if (btn) btn.disabled = true;
+            if (sp) sp.classList.remove("hidden");
+            showToast(`Запуск батла 4 ботов на истории (${days} дн.)...`, "info");
+            try {
+                const res = await fetch("/api/arena/backtest_compare", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ symbol: "ALL", days: days })
+                });
+                if (!res.ok) throw new Error("Ошибка запуска батла");
+                arenaBattleData = await res.json();
+                arenaViewMode = "battle";
+                const liveBtn = document.getElementById("arenaModeLiveBtn");
+                const btBtn = document.getElementById("arenaModeBtBtn");
+                if (liveBtn) liveBtn.className = "px-3 py-1.5 text-cream-muted hover:text-cream transition";
+                if (btBtn) btBtn.className = "px-3 py-1.5 bg-cream text-obsidian font-bold transition";
+                const insp = document.getElementById("arenaInspectorSection");
+                if (insp) insp.classList.add("hidden");
+                renderArenaBattle(arenaBattleData);
+                const top = (arenaBattleData.leaderboard || [])[0];
+                if (top) {
+                    showToast(`Победитель батла (${days}д): ${top.label} (${top.pnl_pct >= 0 ? "+" : ""}${top.pnl_pct.toFixed(2)}%)`, "success");
+                }
+            } catch (err) {
+                showToast("Ошибка батла: " + err.message, "error");
+            } finally {
+                if (btn) btn.disabled = false;
+                if (sp) sp.classList.add("hidden");
+            }
+        }
+
+        async function executeArenaReset() {
+            closeArenaResetModal();
+            try {
+                const res = await fetch("/api/arena/reset", { method: "POST" });
+                const d = await res.json();
+                showToast(d.message || "Новый раунд Арены запущен", d.status === "ok" ? "success" : "error");
+                selectedArenaBotId = null;
+                refreshArena();
+            } catch (err) {
+                showToast("Ошибка сброса Арены: " + err, "error");
             }
         }
 
@@ -2543,6 +3172,11 @@
                 loadCandleChart(false);
             }
         }, 20000);
+        setInterval(() => {
+            if (currentTab === "arena" && arenaViewMode === "live") {
+                refreshArena();
+            }
+        }, 6000);
         setInterval(() => {
             if (currentTab === "logs" && logAutoTail) {
                 loadLiveLogs();

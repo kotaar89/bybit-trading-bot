@@ -356,7 +356,7 @@ def prepare_symbol_dataframe(
     )
     strat_name = params.get("strategy_name", default_strat).strip().upper()
     if use_mtf is None:
-        use_mtf = USE_MTF_FILTER if strat_name != "BB_RSI" else bool(params.get("use_mtf_filter", False))
+        use_mtf = USE_MTF_FILTER if strat_name not in ("BB_RSI", "VWAP_REVERSION") else bool(params.get("use_mtf_filter", False))
 
     strategy = get_strategy(
         strat_name,

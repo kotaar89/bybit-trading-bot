@@ -1,5 +1,5 @@
 """
-FastAPI веб-сервер легковесного локального дашборда Bybit Bot (v0.4.0).
+FastAPI веб-сервер легковесного локального дашборда Bybit Bot (v0.5.0).
 Разработан специально под Termux (Android) с минимальным потреблением CPU и RAM.
 Включает:
 - Real-time WebSocket соединение (/ws) с неблокирующим executor и TTL-кэшем статуса
@@ -1310,6 +1310,8 @@ async def api_backtest(payload: dict = Body(...)):
     """Запускает честный бэктест (или портфельную симуляцию для ALL) из UI."""
     from backtest import run_backtest_symbol, run_portfolio_backtest
     symbol = str(payload.get("symbol", "BTCUSDT")).strip()
+    strat_override = str(payload.get("strategy", "") or "").strip().upper()
+    strat_params = {"strategy_name": strat_override} if strat_override else None
     try:
         days = max(1, min(365, int(payload.get("days", 90))))
     except (ValueError, TypeError):
@@ -1319,7 +1321,7 @@ async def api_backtest(payload: dict = Body(...)):
         loop = asyncio.get_running_loop()
         if symbol.lower() == "all":
             port_res = await loop.run_in_executor(
-                None, lambda: run_portfolio_backtest(days=days, verbose=False)
+                None, lambda: run_portfolio_backtest(days=days, strategy_params=strat_params, verbose=False)
             )
             if not port_res or not port_res.get("symbols"):
                 return JSONResponse(status_code=400, content={"message": "Нет данных"})
@@ -1340,6 +1342,7 @@ async def api_backtest(payload: dict = Body(...)):
 
             return {
                 "symbol": "ALL",
+                "strategy": strat_override or config.ACTIVE_STRATEGY,
                 "trades": port_res["trades"],
                 "win_rate": port_res["win_rate"],
                 "pnl_pct": port_res["pnl_pct"],
@@ -1350,7 +1353,9 @@ async def api_backtest(payload: dict = Body(...)):
                 "recent_trades": recent
             }
         else:
-            res = await loop.run_in_executor(None, lambda: run_backtest_symbol(symbol, days=days, verbose=False))
+            res = await loop.run_in_executor(
+                None, lambda: run_backtest_symbol(symbol, days=days, strategy_params=strat_params, verbose=False)
+            )
             if not res:
                 return JSONResponse(status_code=400, content={"message": f"Нет данных для {symbol}"})
 
@@ -1370,6 +1375,7 @@ async def api_backtest(payload: dict = Body(...)):
 
             return {
                 "symbol": res["symbol"],
+                "strategy": strat_override or config.ACTIVE_STRATEGY,
                 "trades": res["trades"],
                 "win_rate": res["win_rate"],
                 "pnl_pct": res["pnl_pct"],
@@ -1382,6 +1388,178 @@ async def api_backtest(payload: dict = Body(...)):
 
     except Exception as e:
         return JSONResponse(status_code=500, content={"message": str(e)})
+
+
+# ======================= АРЕНА БОТОВ (v0.5.0) =======================
+
+def _get_arena_snapshot_sync() -> dict:
+    from arena import ArenaManager
+    bot = get_bot_instance()
+    is_mock = bot is not None and "unittest.mock" in type(bot).__module__
+    main_st = _compute_status_sync()
+    if bot is not None and not is_mock:
+        mgr = getattr(bot, "arena_manager", None)
+        if mgr is not None and "unittest.mock" not in type(mgr).__module__:
+            return mgr.get_snapshot(main_status=main_st)
+
+    # Standalone fallback: загружаем состояние Арены из SQLite
+    db_file = Path(getattr(config, "DB_FILE", ""))
+    if str(db_file) and db_file.exists():
+        try:
+            db = BotDatabase(db_file)
+            mgr = ArenaManager(
+                db=db,
+                main_strategy_name=main_st.get("strategy", config.ACTIVE_STRATEGY),
+                main_start_equity=float(main_st.get("equity") or config.ARENA_INITIAL_BALANCE),
+                initial_balance=getattr(config, "ARENA_INITIAL_BALANCE", 1000.0),
+                strategies=getattr(config, "ARENA_STRATEGIES", None),
+                leverage=config.LEVERAGE,
+            )
+            return mgr.get_snapshot(main_status=main_st)
+        except Exception as e:
+            log.debug(f"Standalone arena read error: {e}")
+
+    return {
+        "enabled": bool(getattr(config, "ARENA_ENABLED", True)),
+        "round_started_at": int(time.time()),
+        "round_duration_hours": 0.0,
+        "main_bot_id": main_st.get("strategy", config.ACTIVE_STRATEGY),
+        "leaderboard": [],
+        "equity_curves": {},
+    }
+
+
+@app.get("/api/arena")
+async def get_arena():
+    """Возвращает живой лидерборд и наложенные кривые доходности всех участников Арены."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _get_arena_snapshot_sync)
+
+
+@app.get("/api/arena/trades")
+async def get_arena_trades(bot_id: Optional[str] = Query(None), limit: int = Query(60, ge=1, le=300)):
+    """Возвращает историю сделок выбранного участника Арены (включая основного бота за текущий раунд)."""
+    def _fetch():
+        bid = str(bot_id or "").strip().upper()
+        bot = get_bot_instance()
+        is_mock = bot is not None and "unittest.mock" in type(bot).__module__
+        mgr = getattr(bot, "arena_manager", None) if (bot is not None and not is_mock) else None
+        db = getattr(bot, "db", None) if (bot is not None and not is_mock) else None
+        if db is None:
+            db_file = Path(getattr(config, "DB_FILE", ""))
+            if str(db_file) and db_file.exists():
+                db = BotDatabase(db_file)
+        if db is None:
+            return []
+
+        main_id = mgr.main_bot_id if mgr is not None else str(config.ACTIVE_STRATEGY).strip().upper()
+        round_ts = mgr.round_started_at if mgr is not None else 0.0
+        if bid and bid == main_id:
+            rows = db.get_trades(limit=limit, include_shadow=False)
+            if round_ts > 0:
+                rows = [r for r in rows if float(r.get("ts") or 0.0) >= round_ts - 60]
+            return rows
+        return db.get_arena_trades(bot_id=bid or None, limit=limit)
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _fetch)
+
+
+@app.post("/api/arena/reset")
+async def reset_arena_round():
+    """Сбрасывает текущий раунд Арены (все участники стартуют заново с 0.00%)."""
+    def _do_reset():
+        bot = get_bot_instance()
+        is_mock = bot is not None and "unittest.mock" in type(bot).__module__
+        main_st = _compute_status_sync()
+        cur_eq = float(main_st.get("equity") or config.ARENA_INITIAL_BALANCE)
+        if bot is not None and not is_mock and getattr(bot, "arena_manager", None) is not None:
+            bot.arena_manager.reset_round(cur_eq)
+            return {"status": "ok", "message": "Новый раунд Арены запущен (старт 0.00%)."}
+        db_file = Path(getattr(config, "DB_FILE", ""))
+        if str(db_file) and db_file.exists():
+            BotDatabase(db_file).clear_arena_data()
+            return {"status": "ok", "message": "Данные Арены очищены."}
+        return {"status": "error", "message": "Арена не инициализирована."}
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _do_reset)
+
+
+@app.post("/api/arena/backtest_compare")
+async def arena_backtest_compare(payload: dict = Body(default={})):
+    """Прогоняет все стратегии Арены на одной истории и возвращает сравнительный рейтинг + нормализованные кривые %."""
+    from backtest import run_backtest_symbol, run_portfolio_backtest
+    from arena import BOT_PROFILES, FALLBACK_COLORS
+
+    symbol = str((payload or {}).get("symbol", "ALL")).strip()
+    try:
+        days = max(15, min(180, int((payload or {}).get("days", 60))))
+    except (ValueError, TypeError):
+        days = 60
+
+    strategies = list(getattr(config, "ARENA_STRATEGIES", None) or [
+        "SUPERTREND_PRO", "VWAP_REVERSION", "TTM_SQUEEZE", "REGIME_SWITCHER"
+    ])
+    roster: list[str] = []
+    for s in [str(config.ACTIVE_STRATEGY).strip().upper()] + [str(x).strip().upper() for x in strategies]:
+        if s and s not in roster:
+            roster.append(s)
+
+    def _run_all():
+        results = []
+        curves: dict[str, list[dict]] = {}
+        for idx, strat in enumerate(roster):
+            prof = BOT_PROFILES.get(strat, {})
+            color = prof.get("color", FALLBACK_COLORS[idx % len(FALLBACK_COLORS)])
+            try:
+                if symbol.lower() == "all":
+                    r = run_portfolio_backtest(days=days, strategy_params={"strategy_name": strat}, verbose=False)
+                else:
+                    r = run_backtest_symbol(symbol, days=days, strategy_params={"strategy_name": strat}, verbose=False)
+            except Exception as exc:
+                log.warning(f"[ARENA][BT] Ошибка {strat}: {exc}")
+                r = None
+
+            raw_curve = (r or {}).get("equity_curve") or []
+            norm_curve = []
+            if raw_curve:
+                base_val = float(raw_curve[0].get("value") or 1000.0)
+                if base_val <= 0:
+                    base_val = 1000.0
+                for pt in raw_curve:
+                    v = float(pt.get("value") or base_val)
+                    norm_curve.append({
+                        "time": int(pt["time"]),
+                        "value": round(((v - base_val) / base_val) * 100.0, 2),
+                    })
+            curves[strat] = norm_curve
+            results.append({
+                "id": strat,
+                "label": prof.get("label", strat),
+                "strategy": strat,
+                "style": prof.get("style", "CUSTOM"),
+                "color": color,
+                "trades": int((r or {}).get("trades", 0)),
+                "win_rate": round(float((r or {}).get("win_rate", 0.0)), 1),
+                "profit_factor": round(float((r or {}).get("profit_factor", 0.0)), 2),
+                "pnl_pct": round(float((r or {}).get("pnl_pct", 0.0)), 2),
+                "max_drawdown": round(float((r or {}).get("max_drawdown", 0.0)), 2),
+                "sharpe_ratio": round(float((r or {}).get("sharpe_ratio", 0.0)), 2),
+            })
+
+        results.sort(key=lambda x: (x["pnl_pct"], x["profit_factor"], -x["max_drawdown"]), reverse=True)
+        for i, item in enumerate(results, 1):
+            item["rank"] = i
+        return {
+            "symbol": symbol.upper(),
+            "days": days,
+            "leaderboard": results,
+            "equity_curves": curves,
+        }
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _run_all)
 
 
 @app.get("/api/logs/download")

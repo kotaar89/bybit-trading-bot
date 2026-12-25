@@ -114,6 +114,37 @@ class BotDatabase:
                 value TEXT NOT NULL,
                 updated_at REAL NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS arena_trades (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                bot_id TEXT NOT NULL,
+                ts REAL NOT NULL,
+                timestamp_str TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                action TEXT NOT NULL,
+                side TEXT DEFAULT '',
+                strategy TEXT DEFAULT '',
+                price REAL DEFAULT 0.0,
+                qty REAL DEFAULT 0.0,
+                pnl_pct REAL DEFAULT 0.0,
+                net_pnl_usdt REAL,
+                fee_usdt REAL DEFAULT 0.0,
+                pos_ref TEXT DEFAULT '',
+                is_profit INTEGER,
+                details TEXT DEFAULT ''
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_arena_trades_bot_ts ON arena_trades (bot_id, ts DESC);
+
+            CREATE TABLE IF NOT EXISTS arena_equity (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                bot_id TEXT NOT NULL,
+                ts INTEGER NOT NULL,
+                equity REAL NOT NULL,
+                return_pct REAL NOT NULL DEFAULT 0.0
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_arena_eq_bot_ts ON arena_equity (bot_id, ts ASC);
             """
         )
         conn.commit()
@@ -769,3 +800,302 @@ class BotDatabase:
             except Exception:
                 out[r["key"]] = r["value"]
         return out
+
+    # -----------------------------------------------------------------
+    # Арена ботов (v0.5.0): изолированные таблицы arena_trades и arena_equity
+    # -----------------------------------------------------------------
+    def record_arena_trade(
+        self,
+        bot_id: str,
+        symbol: str,
+        action: str,
+        side: str = "",
+        strategy: str = "",
+        price: float = 0.0,
+        qty: float = 0.0,
+        pnl_pct: float = 0.0,
+        net_pnl_usdt: Optional[float] = None,
+        fee_usdt: float = 0.0,
+        pos_ref: str = "",
+        is_profit: Optional[bool] = None,
+        details: str = "",
+        ts: Optional[float] = None,
+    ) -> int:
+        now_ts = float(ts if ts is not None else time.time())
+        ts_str = datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d %H:%M:%S")
+        prof_int = None if is_profit is None else (1 if is_profit else 0)
+        with _DB_LOCK:
+            with self._connect() as conn:
+                cur = conn.execute(
+                    """
+                    INSERT INTO arena_trades (
+                        bot_id, ts, timestamp_str, symbol, action, side, strategy,
+                        price, qty, pnl_pct, net_pnl_usdt, fee_usdt, pos_ref,
+                        is_profit, details
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(bot_id).upper(),
+                        now_ts,
+                        ts_str,
+                        str(symbol).upper(),
+                        str(action),
+                        str(side),
+                        str(strategy),
+                        float(price or 0.0),
+                        float(qty or 0.0),
+                        float(pnl_pct or 0.0),
+                        None if net_pnl_usdt is None else float(net_pnl_usdt),
+                        float(fee_usdt or 0.0),
+                        str(pos_ref or ""),
+                        prof_int,
+                        str(details or ""),
+                    ),
+                )
+                conn.commit()
+                return int(cur.lastrowid or 0)
+
+    def record_arena_equity(
+        self,
+        bot_id: str,
+        equity: float,
+        return_pct: float = 0.0,
+        ts: Optional[int] = None,
+        min_interval_sec: int = 300,
+    ):
+        eq_val = float(equity or 0.0)
+        if eq_val <= 0:
+            return
+        bid = str(bot_id).upper()
+        now_ts = int(ts if ts is not None else time.time())
+        ret_val = round(float(return_pct or 0.0), 3)
+        with _DB_LOCK:
+            with self._connect() as conn:
+                last = conn.execute(
+                    "SELECT ts, equity, return_pct FROM arena_equity WHERE bot_id=? ORDER BY ts DESC, id DESC LIMIT 1",
+                    (bid,),
+                ).fetchone()
+                if last is not None:
+                    if (
+                        min_interval_sec > 0
+                        and (now_ts - int(last["ts"])) < min_interval_sec
+                        and abs(float(last["return_pct"]) - ret_val) < 0.01
+                    ):
+                        return
+                    if now_ts <= int(last["ts"]):
+                        now_ts = int(last["ts"]) + 1
+                conn.execute(
+                    "INSERT INTO arena_equity (bot_id, ts, equity, return_pct) VALUES (?, ?, ?, ?)",
+                    (bid, now_ts, round(eq_val, 4), ret_val),
+                )
+                conn.commit()
+
+    def get_arena_trades(self, bot_id: Optional[str] = None, limit: int = 60) -> list[dict]:
+        lim = max(1, min(500, int(limit)))
+        params: list[Any] = []
+        where = ""
+        if bot_id:
+            where = "WHERE bot_id = ?"
+            params.append(str(bot_id).upper())
+        params.append(lim)
+        with _DB_LOCK:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    f"""
+                    SELECT id, bot_id, ts, timestamp_str, symbol, action, side, strategy,
+                           price, qty, pnl_pct, net_pnl_usdt, fee_usdt, pos_ref, is_profit, details
+                    FROM arena_trades
+                    {where}
+                    ORDER BY ts DESC, id DESC
+                    LIMIT ?
+                    """,
+                    params,
+                ).fetchall()
+        out: list[dict] = []
+        for r in rows:
+            pnl_pct = float(r["pnl_pct"] or 0.0)
+            net_u = r["net_pnl_usdt"]
+            if net_u is not None:
+                pnl_s = f"{float(net_u):+.2f}$ ({pnl_pct:+.2f}%)" if pnl_pct != 0 else f"{float(net_u):+.2f}$"
+            elif pnl_pct != 0:
+                pnl_s = f"{pnl_pct:+.2f}%"
+            else:
+                pnl_s = ""
+            px = float(r["price"] or 0.0)
+            out.append({
+                "id": r["id"],
+                "bot_id": r["bot_id"],
+                "ts": float(r["ts"]),
+                "timestamp": r["timestamp_str"],
+                "time": r["timestamp_str"],
+                "symbol": r["symbol"],
+                "action": r["action"],
+                "event": r["action"],
+                "side": r["side"],
+                "strategy": r["strategy"],
+                "price": f"{px:g}" if px > 0 else "",
+                "qty": float(r["qty"] or 0.0),
+                "pnl": pnl_s,
+                "pnl_pct": round(pnl_pct, 2),
+                "net_pnl_usdt": round(float(net_u), 2) if net_u is not None else None,
+                "fee_usdt": round(float(r["fee_usdt"] or 0.0), 4),
+                "is_profit": None if r["is_profit"] is None else bool(r["is_profit"]),
+                "details": r["details"],
+                "raw": r["details"],
+            })
+        return out
+
+    def get_arena_equity_curves(self, limit_per_bot: int = 300) -> dict[str, list[dict]]:
+        lim = max(10, min(1000, int(limit_per_bot)))
+        with _DB_LOCK:
+            with self._connect() as conn:
+                bots = [
+                    r["bot_id"]
+                    for r in conn.execute("SELECT DISTINCT bot_id FROM arena_equity").fetchall()
+                ]
+                curves: dict[str, list[dict]] = {}
+                for bid in bots:
+                    rows = conn.execute(
+                        """
+                        SELECT ts, equity, return_pct FROM (
+                            SELECT ts, equity, return_pct, id
+                            FROM arena_equity
+                            WHERE bot_id=?
+                            ORDER BY ts DESC, id DESC
+                            LIMIT ?
+                        ) sub
+                        ORDER BY ts ASC, id ASC
+                        """,
+                        (bid, lim),
+                    ).fetchall()
+                    pts = []
+                    last_t = -1
+                    for r in rows:
+                        t = int(r["ts"])
+                        if t <= last_t:
+                            t = last_t + 1
+                        last_t = t
+                        pts.append({
+                            "time": t,
+                            "value": round(float(r["return_pct"]), 3),
+                            "equity": round(float(r["equity"]), 2),
+                        })
+                    curves[bid] = pts
+                return curves
+
+    def get_arena_stats_by_bot(self) -> dict[str, dict]:
+        with _DB_LOCK:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT bot_id, action, pos_ref, pnl_pct, net_pnl_usdt, fee_usdt, is_profit
+                    FROM arena_trades
+                    WHERE action IN ('ARENA_CLOSE', 'TIME_STOP', 'ЧАСТИЧНЫЙ TP')
+                    ORDER BY ts ASC, id ASC
+                    """
+                ).fetchall()
+                eq_rows = conn.execute(
+                    "SELECT bot_id, equity FROM arena_equity ORDER BY ts ASC, id ASC"
+                ).fetchall()
+
+        by_bot_pos: dict[str, dict[str, dict]] = {}
+        fees_by_bot: dict[str, float] = {}
+        for idx, r in enumerate(rows):
+            bid = str(r["bot_id"]).upper()
+            fees_by_bot[bid] = fees_by_bot.get(bid, 0.0) + float(r["fee_usdt"] or 0.0)
+            key = str(r["pos_ref"] or f"row_{idx}")
+            bucket = by_bot_pos.setdefault(bid, {})
+            g = bucket.setdefault(key, {"net_usdt": 0.0, "has_close": False, "is_profit": None})
+            if r["net_pnl_usdt"] is not None:
+                g["net_usdt"] += float(r["net_pnl_usdt"])
+            if r["action"] in ("ARENA_CLOSE", "TIME_STOP"):
+                g["has_close"] = True
+                if r["is_profit"] is not None:
+                    g["is_profit"] = bool(r["is_profit"])
+
+        dd_by_bot: dict[str, float] = {}
+        peak_by_bot: dict[str, float] = {}
+        for r in eq_rows:
+            bid = str(r["bot_id"]).upper()
+            eq = float(r["equity"] or 0.0)
+            pk = max(peak_by_bot.get(bid, eq), eq)
+            peak_by_bot[bid] = pk
+            if pk > 0:
+                dd = (pk - eq) / pk * 100.0
+                if dd > dd_by_bot.get(bid, 0.0):
+                    dd_by_bot[bid] = dd
+
+        stats: dict[str, dict] = {}
+        all_bids = set(by_bot_pos.keys()) | set(dd_by_bot.keys())
+        for bid in all_bids:
+            closed = [g for g in by_bot_pos.get(bid, {}).values() if g["has_close"]]
+            n = len(closed)
+            wins = sum(1 for g in closed if (g["net_usdt"] > 0 if g["net_usdt"] != 0 else bool(g["is_profit"])))
+            losses = n - wins
+            g_prof = sum(g["net_usdt"] for g in closed if g["net_usdt"] > 0)
+            g_loss = abs(sum(g["net_usdt"] for g in closed if g["net_usdt"] < 0))
+            pf = (g_prof / g_loss) if g_loss > 1e-9 else (min(10.0, g_prof) if g_prof > 0 else 0.0)
+            net_sum = sum(g["net_usdt"] for g in closed)
+            stats[bid] = {
+                "trades": n,
+                "wins": wins,
+                "losses": losses,
+                "win_rate": round((wins / n * 100.0) if n > 0 else 0.0, 1),
+                "profit_factor": round(min(10.0, pf), 2),
+                "net_pnl_usdt": round(net_sum, 2),
+                "fees_usdt": round(fees_by_bot.get(bid, 0.0), 2),
+                "max_drawdown_pct": round(dd_by_bot.get(bid, 0.0), 2),
+            }
+        return stats
+
+    def get_main_stats_since(self, since_ts: float) -> dict:
+        """Считает статистику основного бота (is_shadow=0) с момента старта раунда Арены."""
+        with _DB_LOCK:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT action, pos_ref, pnl_pct, net_pnl_usdt, fee_usdt, is_profit
+                    FROM trades
+                    WHERE is_shadow=0 AND ts >= ?
+                      AND action IN ('ЗАКРЫТИЕ', 'TIME_STOP', 'ЧАСТИЧНЫЙ TP')
+                    ORDER BY ts ASC, id ASC
+                    """,
+                    (float(since_ts),),
+                ).fetchall()
+        grouped: dict[str, dict] = {}
+        fees = 0.0
+        for idx, r in enumerate(rows):
+            fees += float(r["fee_usdt"] or 0.0)
+            key = str(r["pos_ref"] or f"m_{idx}")
+            g = grouped.setdefault(key, {"net_usdt": 0.0, "has_close": False, "is_profit": None})
+            if r["net_pnl_usdt"] is not None:
+                g["net_usdt"] += float(r["net_pnl_usdt"])
+            if r["action"] in ("ЗАКРЫТИЕ", "TIME_STOP"):
+                g["has_close"] = True
+                if r["is_profit"] is not None:
+                    g["is_profit"] = bool(r["is_profit"])
+        closed = [g for g in grouped.values() if g["has_close"]]
+        n = len(closed)
+        wins = sum(1 for g in closed if (g["net_usdt"] > 0 if g["net_usdt"] != 0 else bool(g["is_profit"])))
+        losses = n - wins
+        g_prof = sum(g["net_usdt"] for g in closed if g["net_usdt"] > 0)
+        g_loss = abs(sum(g["net_usdt"] for g in closed if g["net_usdt"] < 0))
+        pf = (g_prof / g_loss) if g_loss > 1e-9 else (min(10.0, g_prof) if g_prof > 0 else 0.0)
+        return {
+            "trades": n,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": round((wins / n * 100.0) if n > 0 else 0.0, 1),
+            "profit_factor": round(min(10.0, pf), 2),
+            "net_pnl_usdt": round(sum(g["net_usdt"] for g in closed), 2),
+            "fees_usdt": round(fees, 2),
+        }
+
+    def clear_arena_data(self):
+        """Очищает сделки, кривые и состояние Арены для старта нового раунда."""
+        with _DB_LOCK:
+            with self._connect() as conn:
+                conn.execute("DELETE FROM arena_trades")
+                conn.execute("DELETE FROM arena_equity")
+                conn.execute("DELETE FROM runtime_state WHERE key='arena_state'")
+                conn.commit()
